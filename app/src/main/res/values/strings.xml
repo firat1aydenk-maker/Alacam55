@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Alaçam 55</string>
+    <string name="nav_architecture">Mimari</string>
+    <string name="nav_data_signs">Veri &amp; Tabela</string>
+    <string name="nav_urp_perf">URP 60 FPS</string>
+    <string name="nav_vps_scale">VPS &amp; 500 CCU</string>
+    <string name="nav_roadmap_code">Yol &amp; Kod</string>
+    <string name="action_copy">Kopyala</string>
+    <string name="action_copied">Panoya kopyalandı</string>
+    <string name="action_publish_sign">Yayınla &amp; Versiyon Artır</string>
+</resources>

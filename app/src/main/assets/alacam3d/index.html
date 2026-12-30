@@ -1,0 +1,2554 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover" />
+  <title>Alaçam 55 — 3D Açık Dünya</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0b151e; font-family: system-ui, -apple-system, sans-serif; touch-action: none; }
+    canvas#gl { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    /* Top HUD */
+    #hud-top {
+      position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 10; gap: 6px;
+    }
+    .hud-group { display: flex; flex-direction: column; gap: 6px; }
+    .hud-row { display: flex; gap: 6px; align-items: center; }
+    .hud-pill {
+      background: rgba(11, 21, 30, 0.92); color: #f1f5f9; border: 1px solid rgba(245, 197, 24, 0.45);
+      border-radius: 12px; padding: 6px 11px; display: flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 700;
+    }
+    .hud-pill.clickable { pointer-events: auto; cursor: pointer; min-height: 36px; }
+    .badge55 { background: #f5c518; color: #0b151e; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 11px; }
+    #wallet-pill { border-color: rgba(74, 222, 128, 0.6); color: #4ade80; font-family: ui-monospace, monospace; }
+    #wallet-mode { font-size: 10px; color: #9fb3c8; font-weight: 600; font-family: system-ui, sans-serif; }
+    #fps { font-family: ui-monospace, monospace; color: #4ade80; font-weight: 800; }
+    #speed-pill { display: none; border-color: rgba(45, 212, 191, 0.6); color: #2dd4bf; font-family: ui-monospace, monospace; }
+
+    #poi-toast {
+      position: fixed; top: max(84px, calc(env(safe-area-inset-top) + 74px)); left: 50%; transform: translateX(-50%);
+      background: rgba(17, 32, 45, 0.92); color: #fde047; border: 1.5px solid #f5c518;
+      border-radius: 10px; padding: 5px 13px; font-size: 12px; font-weight: 700; display: none; z-index: 10;
+      pointer-events: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #sys-toast {
+      position: fixed; top: max(118px, calc(env(safe-area-inset-top) + 108px)); left: 50%; transform: translateX(-50%);
+      background: rgba(20, 83, 45, 0.94); color: #dcfce7; border: 1.5px solid #4ade80;
+      border-radius: 10px; padding: 6px 14px; font-size: 12px; font-weight: 700; display: none; z-index: 40;
+      pointer-events: none; max-width: 90vw; text-align: center;
+    }
+
+    /* Controls */
+    #joystick-zone {
+      position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 18px;
+      width: 118px; height: 118px; border-radius: 50%;
+      background: rgba(11, 21, 30, 0.45); border: 2px solid rgba(255, 255, 255, 0.28);
+      touch-action: none; z-index: 20;
+    }
+    #joystick-knob {
+      position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+      border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe57f, #f5c518);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); pointer-events: none;
+    }
+
+    #action-cluster {
+      position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); right: 16px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 20;
+    }
+    .row-btns { display: flex; gap: 8px; }
+    .ctrl-btn {
+      min-width: 56px; height: 48px; padding: 0 14px; border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25); background: rgba(17, 32, 45, 0.86);
+      color: #f8fafc; font-weight: 800; font-size: 13px; display: flex; align-items: center;
+      justify-content: center; gap: 5px; touch-action: none; cursor: pointer;
+    }
+    .ctrl-btn:active, .ctrl-btn.active { background: #f5c518; color: #0b151e; border-color: #f5c518; }
+    #btn-prop { background: rgba(14, 116, 144, 0.94); color: #e0f2fe; border-color: #38bdf8; display: none; }
+    #btn-enter { background: rgba(245, 197, 24, 0.95); color: #0b151e; border-color: #ffe57f; display: none; }
+    #btn-enter.exit-mode { background: rgba(225, 29, 72, 0.92); color: #fff; border-color: #fda4af; }
+    #btn-gas { background: rgba(22, 163, 74, 0.85); border-color: #4ade80; min-width: 68px; }
+    #btn-brake { background: rgba(220, 38, 38, 0.8); border-color: #f87171; min-width: 62px; }
+    #vehicle-controls { display: none; gap: 8px; }
+
+    /* Compact Mobile Property Modal (Mülk Kartı) */
+    #prop-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(6, 12, 18, 0.76);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    #prop-modal {
+      width: 100%; max-width: 360px; background: #0f1d2a; color: #f8fafc;
+      border: 1.5px solid rgba(245, 197, 24, 0.55); border-radius: 20px; padding: 16px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+    }
+    .pm-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+    .pm-tag { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px; letter-spacing: 0.4px; display: inline-block; margin-bottom: 4px; }
+    .pm-tag.biz { background: #1e3a5f; color: #fde047; }
+    .pm-tag.home { background: #0f4c5c; color: #7dd3fc; }
+    .pm-status { font-size: 11px; font-weight: 900; padding: 4px 9px; border-radius: 8px; white-space: nowrap; }
+    .pm-title { font-size: 19px; font-weight: 900; color: #ffffff; line-height: 1.15; }
+    .pm-sub { font-size: 12px; color: #9fb3c8; margin-top: 2px; }
+    .pm-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0;
+    }
+    .pm-box {
+      background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px; padding: 8px 10px;
+    }
+    .pm-k { font-size: 10px; color: #94a3b8; text-transform: uppercase; font-weight: 700; }
+    .pm-v { font-size: 14px; font-weight: 800; color: #f8fafc; margin-top: 2px; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pm-v.gold { color: #fde047; }
+    .pm-v.mint { color: #4ade80; }
+    .pm-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+    .pm-row { display: flex; gap: 8px; }
+    .pm-btn {
+      flex: 1; min-height: 48px; border-radius: 12px; border: none; font-weight: 800; font-size: 13px;
+      cursor: pointer; touch-action: manipulation; padding: 0 10px;
+    }
+    .pm-btn.buy { background: #f5c518; color: #0b151e; }
+    .pm-btn.rent { background: #0ea5e9; color: #082f49; }
+    .pm-btn.release { background: #e11d48; color: #fff; }
+    .pm-btn.close { background: rgba(255, 255, 255, 0.12); color: #e2e8f0; }
+    .pm-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .pm-foot { font-size: 11px; color: #94a3b8; text-align: center; margin-top: 8px; }
+
+    /* Step 3: Compact Single-Line Active Job HUD */
+    #job-hud {
+      position: fixed; top: max(54px, calc(env(safe-area-inset-top) + 46px)); left: 50%; transform: translateX(-50%);
+      max-width: calc(100vw - 20px); background: rgba(11, 21, 30, 0.90); color: #f8fafc;
+      border: 1.5px solid #38bdf8; border-radius: 12px; padding: 5px 8px;
+      display: none; align-items: center; gap: 7px; z-index: 25;
+      font-size: 11.5px; font-weight: 700; white-space: nowrap;
+    }
+    #job-hud.pickup { border-color: #f5c518; }
+    #job-hud.dropoff { border-color: #22c55e; }
+    #job-hud.check { border-color: #38bdf8; }
+    #job-arrow {
+      width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,0.12);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: #fde047;
+      flex-shrink: 0; transition: transform 0.08s linear;
+    }
+    #job-phase-dot { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 5px; background: #f5c518; color: #0b151e; flex-shrink: 0; }
+    #job-hud-name { max-width: 118px; overflow: hidden; text-overflow: ellipsis; }
+    #job-hud-dist { font-family: ui-monospace, monospace; color: #38bdf8; flex-shrink: 0; }
+    #job-hud-time { font-family: ui-monospace, monospace; color: #4ade80; flex-shrink: 0; }
+    #job-hud-time.low { color: #f87171; }
+    .hud-mini-btn {
+      min-width: 32px; height: 30px; padding: 0 7px; border-radius: 8px; border: none;
+      background: rgba(255,255,255,0.14); color: #f8fafc; font-size: 11px; font-weight: 800;
+      cursor: pointer; touch-action: manipulation; flex-shrink: 0;
+    }
+    .hud-mini-btn.danger { background: rgba(225, 29, 72, 0.85); color: #fff; }
+    #job-hud.collapsed .job-detail { display: none; }
+
+    #btn-jobs { background: rgba(15, 76, 92, 0.94); color: #fef08a; border-color: #f5c518; }
+    #btn-job-act { background: rgba(22, 163, 74, 0.95); color: #fff; border-color: #86efac; display: none; }
+
+    /* Step 3: Compact Job Picker Modal */
+    #job-picker-backdrop {
+      position: fixed; inset: 0; background: rgba(6, 12, 18, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 52;
+    }
+    #job-picker {
+      width: 100%; max-width: 372px; background: #0f1d2a; color: #f8fafc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55); border-radius: 20px; padding: 15px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6); max-height: 88vh; overflow-y: auto;
+    }
+    .jp-card {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.11);
+      border-radius: 13px; padding: 10px 12px; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .jp-title { font-size: 13.5px; font-weight: 800; color: #fff; }
+    .jp-desc { font-size: 11px; color: #9fb3c8; margin-top: 2px; }
+    .jp-btn {
+      min-height: 44px; min-width: 78px; padding: 0 12px; border-radius: 10px; border: none;
+      background: #f5c518; color: #0b151e; font-weight: 900; font-size: 12px; cursor: pointer; flex-shrink: 0;
+    }
+    .jp-btn.alt { background: #22c55e; color: #052e16; }
+    .jp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    #jp-ledger {
+      background: rgba(0,0,0,0.22); border-radius: 10px; padding: 7px 9px; margin-top: 6px;
+      font-size: 10.5px; color: #cbd5e1; max-height: 76px; overflow-y: auto;
+    }
+    .led-row { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+
+    /* Step 4: Compact Fuel & Condition Bars + Garage Modal */
+    #veh-bars {
+      display: none; gap: 6px; align-items: center;
+      background: rgba(11, 21, 30, 0.86); border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 10px; padding: 4px 8px;
+    }
+    .vbar-wrap { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 800; color: #cbd5e1; font-family: ui-monospace, monospace; }
+    .vbar-bg { width: 48px; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.14); overflow: hidden; }
+    .vbar-fill { height: 100%; border-radius: 4px; transition: width 0.12s linear; }
+    #btn-garage { background: rgba(67, 56, 202, 0.92); color: #e0e7ff; border-color: #a5b4fc; }
+    #btn-station { background: rgba(234, 88, 12, 0.94); color: #fff7ed; border-color: #fdba74; display: none; }
+    #garage-backdrop {
+      position: fixed; inset: 0; background: rgba(6, 12, 18, 0.80);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 54;
+    }
+    #garage-modal {
+      width: 100%; max-width: 390px; background: #0f1d2a; color: #f8fafc;
+      border: 1.5px solid rgba(165, 180, 252, 0.55); border-radius: 20px; padding: 14px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65); max-height: 88vh; overflow-y: auto;
+    }
+    .gv-top-actions { display: flex; gap: 6px; margin-bottom: 10px; }
+    .gv-act-btn {
+      flex: 1; min-height: 44px; border-radius: 10px; border: none; font-weight: 800; font-size: 11.5px;
+      cursor: pointer; padding: 0 8px;
+    }
+    .gv-act-btn.call { background: #6366f1; color: #fff; }
+    .gv-act-btn.fuel { background: #f97316; color: #fff; }
+    .gv-act-btn.repair { background: #14b8a6; color: #042f2e; }
+    .gv-act-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .gv-card {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.11);
+      border-radius: 13px; padding: 9px 11px; margin-bottom: 7px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .gv-card.active { border-color: #4ade80; background: rgba(22, 163, 74, 0.14); }
+    .gv-meta { font-size: 10.5px; color: #9fb3c8; margin-top: 2px; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud-top">
+  <div class="hud-group">
+    <div class="hud-pill">
+      <span class="badge55">55</span>
+      <span>ALAÇAM</span>
+      <span id="mode-label" style="color:#9fb3c8">• Yaya</span>
+    </div>
+    <div id="wallet-pill" class="hud-pill clickable" title="Haftalık kira durumunu kontrol et">
+      <span id="wallet-val">₺25.000</span>
+      <span id="wallet-mode">Yerel</span>
+    </div>
+  </div>
+  <div class="hud-group" style="align-items:flex-end;">
+    <div class="hud-row">
+      <div id="speed-pill" class="hud-pill"><span id="speed-val">0</span> km/h</div>
+      <div id="quality-pill" class="hud-pill clickable" title="Grafik kalitesini değiştir"><span id="quality-val" style="color:#f5c518;">DENGELİ</span></div>
+      <div class="hud-pill"><span id="fps">60</span> FPS</div>
+    </div>
+    <div id="veh-bars">
+      <div class="vbar-wrap">⛽<div class="vbar-bg"><div id="bar-fuel" class="vbar-fill" style="width:100%;background:#4ade80;"></div></div><span id="txt-fuel">100</span></div>
+      <div class="vbar-wrap">🔧<div class="vbar-bg"><div id="bar-cond" class="vbar-fill" style="width:100%;background:#38bdf8;"></div></div><span id="txt-cond">100</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="poi-toast"></div>
+<div id="sys-toast"></div>
+
+<!-- Single-Line Collapsible Active Job HUD -->
+<div id="job-hud">
+  <span id="job-arrow">▲</span>
+  <span id="job-phase-dot">ALIŞ</span>
+  <span id="job-hud-name" class="job-detail">Sahil Pide</span>
+  <span id="job-hud-dist" class="job-detail">0m</span>
+  <span id="job-hud-time">1:15</span>
+  <button id="job-cancel-btn" class="hud-mini-btn danger job-detail" title="Görevi iptal et">✕</button>
+  <button id="job-toggle-btn" class="hud-mini-btn" title="Gizle/Göster">–</button>
+</div>
+
+<div id="joystick-zone"><div id="joystick-knob"></div></div>
+
+<div id="action-cluster">
+  <button id="btn-station" class="ctrl-btn">Yakıt / Tamir (B)</button>
+  <button id="btn-job-act" class="ctrl-btn">Teslim Et (G)</button>
+  <button id="btn-prop" class="ctrl-btn">Mülk Kartı (F)</button>
+  <button id="btn-enter" class="ctrl-btn">Bin (E)</button>
+  <div class="row-btns">
+    <button id="btn-garage" class="ctrl-btn">Garaj (V)</button>
+    <button id="btn-jobs" class="ctrl-btn">Görevler (J)</button>
+    <button id="btn-cam" class="ctrl-btn">Kamera: Omuz</button>
+    <button id="btn-sprint" class="ctrl-btn">Koş</button>
+  </div>
+  <div id="vehicle-controls">
+    <button id="btn-brake" class="ctrl-btn">Fren</button>
+    <button id="btn-gas" class="ctrl-btn">Gaz</button>
+  </div>
+</div>
+
+<!-- Compact Garage & Dealership Modal -->
+<div id="garage-backdrop">
+  <div id="garage-modal">
+    <div class="pm-head" style="margin-bottom:8px;">
+      <div>
+        <span class="pm-tag biz" style="background:#312e81;color:#c7d2fe;">ALAÇAM OTO GALERİ & GARAJ</span>
+        <div class="pm-title" style="font-size:18px;">Araçlar, Yakıt & Servis</div>
+      </div>
+      <button id="gv-close" class="hud-mini-btn" style="height:36px;min-width:36px;">✕</button>
+    </div>
+    <div class="gv-top-actions">
+      <button id="gv-call-btn" class="gv-act-btn call">Aracı Çağır</button>
+      <button id="gv-fuel-btn" class="gv-act-btn fuel">Yakıt Doldur</button>
+      <button id="gv-repair-btn" class="gv-act-btn repair">Tamir Et</button>
+    </div>
+    <div id="gv-list"></div>
+    <div id="gv-foot" class="pm-foot">Aktif aracının yakıt ve hasarı gerçek zamanlı izlenir.</div>
+  </div>
+</div>
+
+<!-- Compact Job & Business Shift Income Modal -->
+<div id="job-picker-backdrop">
+  <div id="job-picker">
+    <div class="pm-head" style="margin-bottom:8px;">
+      <div>
+        <span class="pm-tag biz">ALAÇAM 55 • İŞ & KURYE</span>
+        <div class="pm-title" style="font-size:18px;">Görev & Vardiya Merkezi</div>
+      </div>
+      <button id="jp-close" class="hud-mini-btn" style="height:36px;min-width:36px;">✕</button>
+    </div>
+
+    <div class="jp-card">
+      <div>
+        <div class="jp-title">🍕 Pide Teslimatı</div>
+        <div class="jp-desc">Sahil Pide'den al • Süreli ₺650 + hız/motor bonusu</div>
+      </div>
+      <button id="jp-start-pide" class="jp-btn">Başla</button>
+    </div>
+
+    <div class="jp-card">
+      <div>
+        <div class="jp-title">📦 Market Paketi</div>
+        <div class="jp-desc">İki işletme arası teslimat • ₺550 + hız bonusu</div>
+      </div>
+      <button id="jp-start-market" class="jp-btn">Başla</button>
+    </div>
+
+    <div class="jp-card">
+      <div>
+        <div class="jp-title">🛠️ Mülk Bakım / Kontrol</div>
+        <div class="jp-desc">Sahip/kiralık mülkünü kontrol et • ₺500 + bonus</div>
+      </div>
+      <button id="jp-start-check" class="jp-btn">Başla</button>
+    </div>
+
+    <div class="jp-card" style="border-color: rgba(74, 222, 128, 0.45);">
+      <div>
+        <div class="jp-title">🏪 İşletme İş Başı / Komisyon</div>
+        <div id="jp-shift-desc" class="jp-desc">Sahip ₺650 • Kiracı ₺400 (2 dk vardiya)</div>
+      </div>
+      <button id="jp-claim-shift" class="jp-btn alt">Tahsil Et</button>
+    </div>
+
+    <div id="jp-ledger-wrap">
+      <div style="font-size:10px;color:#94a3b8;font-weight:800;text-transform:uppercase;margin-top:4px;">Son Defter Kayıtları</div>
+      <div id="jp-ledger"><div style="color:#64748b;">Henüz hareket yok.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Compact Mobile Property Modal -->
+<div id="prop-modal-backdrop">
+  <div id="prop-modal">
+    <div class="pm-head">
+      <div>
+        <span id="pm-tag" class="pm-tag biz">İŞLETME</span>
+        <div id="pm-title" class="pm-title">Sahil Pide & Fırın</div>
+        <div id="pm-sub" class="pm-sub">Atatürk Cad. No:12 • v1</div>
+      </div>
+      <div id="pm-status" class="pm-status">SATILIK</div>
+    </div>
+    <div class="pm-grid">
+      <div class="pm-box">
+        <div class="pm-k">Satış Fiyatı</div>
+        <div id="pm-sale" class="pm-v gold">₺18.000</div>
+      </div>
+      <div class="pm-box">
+        <div class="pm-k">Haftalık Kira</div>
+        <div id="pm-rent" class="pm-v mint">₺2.200</div>
+      </div>
+      <div class="pm-box">
+        <div class="pm-k">Sahip</div>
+        <div id="pm-owner" class="pm-v">Belediye</div>
+      </div>
+      <div class="pm-box">
+        <div class="pm-k">Kiracı</div>
+        <div id="pm-tenant" class="pm-v">Boş</div>
+      </div>
+    </div>
+    <div class="pm-actions">
+      <div class="pm-row">
+        <button id="pm-buy" class="pm-btn buy">Satın Al</button>
+        <button id="pm-rent-btn" class="pm-btn rent">Haftalık Kirala</button>
+      </div>
+      <div class="pm-row">
+        <button id="pm-games-btn" class="pm-btn" style="display:none;background:#7c3aed;color:#fff;">Masa Oyunları</button>
+      </div>
+      <div class="pm-row">
+        <button id="pm-release" class="pm-btn release" style="display:none;">Bırak</button>
+        <button id="pm-close" class="pm-btn close">Kapat</button>
+      </div>
+    </div>
+    <div id="pm-foot" class="pm-foot">Çift satışı önlemek için atomik işlem kullanılır.</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================================
+ * 1. DINAMIK İŞLETME & KONUT VERİSİ (6 İşletme + 4 Konut = 10 Mülk)
+ * ============================================================================ */
+let BUSINESSES = [
+  { id: "poi_alacam_031", type: "BUSINESS", name: "Sahil Pide & Fırın", category: "Fırın",  street: "Atatürk Cad. No:12",       bg: "#0F4C5C", fg: "#F5C518", x: -19, z: -13.2, rotY: 0,       w: 10.5, h: 12.2, d: 9.0, wall: "#EFECE4", awning: "#0F4C5C", version: 1, nameVersion: 1, isForSale: true, isForRent: true, hasMiniGames: true, defaultGame: "OKEY", salePrice: 18000, weeklyRent: 2200, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "poi_alacam_014", type: "BUSINESS", name: "Kardeş Makası",      category: "Hizmet", street: "Atatürk Cad. No:42",       bg: "#7F1D1D", fg: "#FDE047", x: -19, z:  13.2, rotY: Math.PI, w: 10.5, h: 10.5, d: 9.0, wall: "#E5E7EB", awning: "#B91C1C", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice: 11000, weeklyRent: 1400, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "poi_alacam_022", type: "BUSINESS", name: "Karadeniz Kafe",     category: "Kafe",   street: "Atatürk Cad. No:18",       bg: "#1E3A5F", fg: "#FB923C", x:  19, z: -13.2, rotY: 0,       w: 10.5, h: 13.0, d: 9.0, wall: "#F1EAE0", awning: "#1D4ED8", version: 1, nameVersion: 1, isForSale: true, isForRent: true, hasMiniGames: true, defaultGame: "OKEY_101", salePrice: 15500, weeklyRent: 1900, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "poi_alacam_008", type: "BUSINESS", name: "Merkez Market",      category: "Market", street: "Cumhuriyet Meydanı No:7",  bg: "#14532D", fg: "#F5C518", x:  19, z:  13.2, rotY: Math.PI, w: 10.5, h: 11.4, d: 9.0, wall: "#E8ECF1", awning: "#15803D", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice: 13500, weeklyRent: 1600, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "poi_alacam_044", type: "BUSINESS", name: "Alaçam Oto Galeri",  category: "Galeri", street: "Atatürk Cad. No:54",       bg: "#312E81", fg: "#38BDF8", x: -34, z: -13.2, rotY: 0,       w: 13.0, h:  8.5, d: 9.5, wall: "#DCE3EC", awning: "#3730A3", version: 1, nameVersion: 1, isForSale: true, isForRent: true, hasMiniGames: true, defaultGame: "BATAK", salePrice: 22000, weeklyRent: 2500, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "poi_alacam_052", type: "BUSINESS", name: "55 Kıraathane",      category: "Oyun",   street: "Atatürk Cad. No:88",       bg: "#9F1239", fg: "#FDE047", x:  34, z:  13.2, rotY: Math.PI, w: 12.0, h: 12.6, d: 9.0, wall: "#EFE6DE", awning: "#BE123C", version: 1, nameVersion: 1, isForSale: true, isForRent: true, hasMiniGames: true, defaultGame: "BILLIARDS", salePrice: 17500, weeklyRent: 2100, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" }
+];
+
+let HOMES = [
+  { id: "ev_alacam_01", type: "HOME", name: "Sahil Daire 1",    category: "Konut 2+1", street: "Geyikkoşan Bulv. No:2",    bg: "#0B4F6C", fg: "#E0F2FE", x: -15.5, z: -31.0, rotY: 0,           w: 9.0, h: 10.5, d: 8.0, wall: "#E8F0F2", roof: "#334155", door: "#0E7490", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice: 14000, weeklyRent: 1200, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "ev_alacam_02", type: "HOME", name: "Atatürk Apt. D:4", category: "Konut 3+1", street: "Atatürk Cad. No:60",       bg: "#7C2D12", fg: "#FFEDD5", x: -34.0, z:  13.5, rotY: Math.PI,     w: 9.5, h: 13.5, d: 8.5, wall: "#F5ECE2", roof: "#9A3412", door: "#7C2D12", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice: 19500, weeklyRent: 1650, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "ev_alacam_03", type: "HOME", name: "Meydan Konut",     category: "Konut 2+1", street: "Cumhuriyet Meydanı No:11", bg: "#1E3A5F", fg: "#FEF08A", x:  34.0, z: -13.5, rotY: 0,           w: 9.5, h: 11.5, d: 8.5, wall: "#ECEEF2", roof: "#475569", door: "#1D4ED8", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice: 16000, weeklyRent: 1350, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" },
+  { id: "ev_alacam_04", type: "HOME", name: "Bafra Cad. Ev",    category: "Konut 1+1", street: "Bafra Cad. No:24",         bg: "#365314", fg: "#ECFCCB", x:  15.0, z:  29.0, rotY: -Math.PI/2,  w: 9.0, h:  8.5, d: 8.0, wall: "#F2EFE4", roof: "#7F1D1D", door: "#3F6212", version: 1, nameVersion: 1, isForSale: true, isForRent: true, salePrice:  9500, weeklyRent:  850, ownerId: "", ownerName: "Belediye (Satılık)", tenantId: "", tenantName: "" }
+];
+
+const ALL_PROPS = [...BUSINESSES, ...HOMES];
+const propById = (id) => ALL_PROPS.find(p => p.id === id);
+
+/* ============================================================================
+ * 2. OYUNCU CÜZDANI, localStorage FALLBACK & HAFTALIK KİRA TAHAKKUKU
+ * ============================================================================ */
+const LOCAL_KEY = "alacam55_eco_v2";
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const SHIFT_COOLDOWN_MS = 120 * 1000;
+const hasCloudBridge = () => Boolean(window.AndroidGame);
+
+const VEHICLE_CATALOG = [
+  { id: "sedan_red",    label: "Kırmızı Sedan",   kind: "CAR",  price: 0,     maxSpd: 22, accel: 15, turn: 2.3, bonus: 0,   cap: 100, fuelCost: 190, repairCost: 450, color: "#E11D48" },
+  { id: "courier_bike", label: "55 Kurye Motoru", kind: "BIKE", price: 0,     maxSpd: 25, accel: 20, turn: 2.9, bonus: 120, cap: 75,  fuelCost: 130, repairCost: 250, color: "#2DD4BF" },
+  { id: "hatchback",    label: "Şehir Hatchback", kind: "CAR",  price: 9500,  maxSpd: 24, accel: 17, turn: 2.6, bonus: 50,  cap: 90,  fuelCost: 160, repairCost: 350, color: "#0284C7" },
+  { id: "van",          label: "Ticari Minibüs",  kind: "CAR",  price: 16000, maxSpd: 20, accel: 13, turn: 2.0, bonus: 150, cap: 140, fuelCost: 260, repairCost: 600, color: "#E2E8F0" },
+  { id: "touring",      label: "Touring Motor",   kind: "BIKE", price: 14500, maxSpd: 29, accel: 23, turn: 3.1, bonus: 180, cap: 95,  fuelCost: 180, repairCost: 420, color: "#F59E0B" }
+];
+const vSpecById = (id) => VEHICLE_CATALOG.find(v => v.id === id) || VEHICLE_CATALOG[0];
+const STATION = { x: -46.5, z: -13.2, padX: -46.5, padZ: -7.6, w: 7.5, d: 6.5 };
+
+const eco = {
+  uid: "local_player",
+  balance: 25000,
+  ownedProperties: [],
+  rentedProperties: [],
+  lastRentTick: Date.now(),
+  lastShiftTick: 0,
+  deliveriesCompleted: 0,
+  claimedJobIds: [],
+  claimedVehTxIds: [],
+  ownedVehicles: ["sedan_red", "courier_bike"],
+  activeVehicleId: "sedan_red",
+  vehicleStates: {
+    sedan_red: { fuel: 100, damage: 0 },
+    courier_bike: { fuel: 100, damage: 0 }
+  },
+  ledger: [],
+  cloudMode: false
+};
+
+const fmtTry = (n) => "₺" + Math.round(Number(n) || 0).toLocaleString("tr-TR");
+const getVehState = (id) => {
+  if (!eco.vehicleStates[id]) eco.vehicleStates[id] = { fuel: 100, damage: 0 };
+  return eco.vehicleStates[id];
+};
+const calcFuelCost = (spec, fuel) => {
+  const miss = Math.max(0, 100 - Math.round(fuel));
+  return miss <= 0 ? 0 : Math.max(20, Math.round((miss / 100) * spec.fuelCost));
+};
+const calcRepairCost = (spec, dmg) => {
+  const d = Math.max(0, Math.round(dmg));
+  return d <= 0 ? 0 : Math.max(30, Math.round((d / 100) * spec.repairCost));
+};
+
+function pushLocalLedger(txType, deltaAmount, description) {
+  eco.ledger.unshift({ txType, deltaAmount, description, ts: Date.now() });
+  if (eco.ledger.length > 25) eco.ledger.length = 25;
+}
+
+function buildPropsCacheMap() {
+  const propsState = {};
+  ALL_PROPS.forEach(p => {
+    propsState[p.id] = {
+      name: p.name, category: p.category, version: p.version, nameVersion: p.nameVersion || p.version,
+      salePrice: p.salePrice, weeklyRent: p.weeklyRent,
+      isForSale: p.isForSale !== false, isForRent: p.isForRent !== false,
+      ownerId: p.ownerId, ownerName: p.ownerName,
+      tenantId: p.tenantId, tenantName: p.tenantName
+    };
+  });
+  return propsState;
+}
+
+function cachePropsOnlyToLocal() {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    const data = raw ? JSON.parse(raw) : {};
+    data.props = buildPropsCacheMap();
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+  } catch (e) { /* ignore storage quota */ }
+}
+
+function saveLocalEco() {
+  if (eco.cloudMode) { cachePropsOnlyToLocal(); return; }
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({
+      balance: eco.balance,
+      ownedProperties: eco.ownedProperties,
+      rentedProperties: eco.rentedProperties,
+      lastRentTick: eco.lastRentTick,
+      lastShiftTick: eco.lastShiftTick,
+      deliveriesCompleted: eco.deliveriesCompleted,
+      claimedJobIds: eco.claimedJobIds.slice(-40),
+      claimedVehTxIds: eco.claimedVehTxIds.slice(-40),
+      ownedVehicles: eco.ownedVehicles,
+      activeVehicleId: eco.activeVehicleId,
+      vehicleStates: eco.vehicleStates,
+      ledger: eco.ledger.slice(0, 25),
+      props: buildPropsCacheMap()
+    }));
+  } catch (e) { /* ignore storage quota */ }
+}
+
+function loadLocalEco() {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (!raw) { saveLocalEco(); return; }
+    const data = JSON.parse(raw);
+    if (typeof data.balance === "number") eco.balance = data.balance;
+    if (Array.isArray(data.ownedProperties)) eco.ownedProperties = data.ownedProperties;
+    if (Array.isArray(data.rentedProperties)) eco.rentedProperties = data.rentedProperties;
+    if (typeof data.lastRentTick === "number") eco.lastRentTick = data.lastRentTick;
+    if (typeof data.lastShiftTick === "number") eco.lastShiftTick = data.lastShiftTick;
+    if (typeof data.deliveriesCompleted === "number") eco.deliveriesCompleted = data.deliveriesCompleted;
+    if (Array.isArray(data.claimedJobIds)) eco.claimedJobIds = data.claimedJobIds;
+    if (Array.isArray(data.claimedVehTxIds)) eco.claimedVehTxIds = data.claimedVehTxIds;
+    if (Array.isArray(data.ownedVehicles) && data.ownedVehicles.length) eco.ownedVehicles = data.ownedVehicles;
+    if (typeof data.activeVehicleId === "string" && eco.ownedVehicles.includes(data.activeVehicleId)) eco.activeVehicleId = data.activeVehicleId;
+    if (data.vehicleStates && typeof data.vehicleStates === "object") eco.vehicleStates = data.vehicleStates;
+    if (Array.isArray(data.ledger)) eco.ledger = data.ledger;
+    if (data.props && typeof data.props === "object") {
+      ALL_PROPS.forEach(p => {
+        const s = data.props[p.id];
+        if (s) {
+          if (s.name) p.name = s.name;
+          if (s.category) p.category = s.category;
+          if (typeof s.version === "number") p.version = s.version;
+          if (typeof s.nameVersion === "number") p.nameVersion = s.nameVersion;
+          else if (typeof s.version === "number") p.nameVersion = s.version;
+          if (typeof s.salePrice === "number") p.salePrice = s.salePrice;
+          if (typeof s.weeklyRent === "number") p.weeklyRent = s.weeklyRent;
+          if (typeof s.isForSale === "boolean") p.isForSale = s.isForSale;
+          if (typeof s.isForRent === "boolean") p.isForRent = s.isForRent;
+          if (typeof s.ownerId === "string") p.ownerId = s.ownerId;
+          if (typeof s.ownerName === "string") p.ownerName = s.ownerName;
+          if (typeof s.tenantId === "string") p.tenantId = s.tenantId;
+          if (typeof s.tenantName === "string") p.tenantName = s.tenantName;
+        }
+      });
+    }
+  } catch (e) { /* ignore malformed cache */ }
+}
+
+function processLocalWeeklyRent(forceTick = false) {
+  if (eco.cloudMode) return;
+  const now = Date.now();
+  const elapsed = Math.max(0, now - eco.lastRentTick);
+  const weeks = forceTick ? 1 : Math.floor(elapsed / WEEK_MS);
+  if (weeks <= 0) return;
+
+  let expense = 0, income = 0;
+  eco.rentedProperties.forEach(id => {
+    const p = propById(id);
+    if (p && p.tenantId === eco.uid) expense += p.weeklyRent * weeks;
+  });
+  eco.ownedProperties.forEach(id => {
+    const p = propById(id);
+    if (p && p.ownerId === eco.uid && p.tenantId && p.tenantId !== eco.uid) {
+      income += p.weeklyRent * weeks;
+    }
+  });
+  eco.balance = Math.max(0, eco.balance + income - expense);
+  eco.lastRentTick = now;
+  saveLocalEco();
+  updateWalletUI();
+  if (income > 0 || expense > 0) {
+    showSysToast(`Haftalık kira işlendi: +${fmtTry(income)} / -${fmtTry(expense)}`);
+  } else if (forceTick) {
+    showSysToast("Aktif kira gider/geliri yok (₺0).");
+  }
+}
+
+function updateWalletUI() {
+  document.getElementById("wallet-val").textContent = fmtTry(eco.balance);
+  document.getElementById("wallet-mode").textContent = eco.cloudMode ? "Bulut" : "Yerel";
+}
+
+let sysToastTimer = null;
+function showSysToast(msg) {
+  const el = document.getElementById("sys-toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(sysToastTimer);
+  sysToastTimer = setTimeout(() => { el.style.display = "none"; }, 3000);
+}
+window.showGameToast = showSysToast;
+
+/* ============================================================================
+ * 3. HAFIF MAT4 / VEC3 MATEMATİĞİ (Zero dependency)
+ * ============================================================================ */
+const M = {
+  ident(o) { o.fill(0); o[0]=o[5]=o[10]=o[15]=1; return o; },
+  persp(o, fov, asp, near, far) {
+    const f = 1 / Math.tan(fov * 0.5), nf = 1 / (near - far);
+    o.fill(0); o[0]=f/asp; o[5]=f; o[10]=(far+near)*nf; o[11]=-1; o[14]=2*far*near*nf; return o;
+  },
+  lookAt(o, ex,ey,ez, cx,cy,cz, ux,uy,uz) {
+    let zx=ex-cx, zy=ey-cy, zz=ez-cz;
+    let rl = 1/(Math.hypot(zx,zy,zz)||1); zx*=rl; zy*=rl; zz*=rl;
+    let xx=uy*zz-uz*zy, xy=uz*zx-ux*zz, xz=ux*zy-uy*zx;
+    rl = 1/(Math.hypot(xx,xy,xz)||1); xx*=rl; xy*=rl; xz*=rl;
+    let yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx;
+    o[0]=xx; o[1]=yx; o[2]=zx; o[3]=0;
+    o[4]=xy; o[5]=yy; o[6]=zy; o[7]=0;
+    o[8]=xz; o[9]=yz; o[10]=zz; o[11]=0;
+    o[12]=-(xx*ex+xy*ey+xz*ez);
+    o[13]=-(yx*ex+yy*ey+yz*ez);
+    o[14]=-(zx*ex+zy*ey+zz*ez);
+    o[15]=1; return o;
+  },
+  trs(o, x,y,z, ry, sx,sy,sz, rx=0, rz=0) {
+    const cy=Math.cos(ry), sy_=Math.sin(ry);
+    const cr=Math.cos(rz), sr=Math.sin(rz);
+    const cp=Math.cos(rx), sp=Math.sin(rx);
+    o[0] = (cy*cr + sy_*sp*sr)*sx;  o[1] = (cp*sr)*sx;  o[2] = (-sy_*cr + cy*sp*sr)*sx; o[3]=0;
+    o[4] = (-cy*sr + sy_*sp*cr)*sy; o[5] = (cp*cr)*sy;  o[6] = (sy_*sr + cy*sp*cr)*sy;  o[7]=0;
+    o[8] = (sy_*cp)*sz;             o[9] = (-sp)*sz;    o[10]= (cy*cp)*sz;              o[11]=0;
+    o[12]=x; o[13]=y; o[14]=z; o[15]=1; return o;
+  }
+};
+const hexRGB = (h) => {
+  const c = parseInt((h||"#FFFFFF").replace("#",""), 16);
+  return [((c>>16)&255)/255, ((c>>8)&255)/255, (c&255)/255];
+};
+
+/* ============================================================================
+ * 4. WEBGL ÇEKİRDEĞİ & SHADER (Directional Light + Hemisphere + Fog)
+ * ============================================================================ */
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl", {
+  antialias: false,
+  alpha: false,
+  depth: true,
+  stencil: false,
+  preserveDrawingBuffer: false,
+  powerPreference: "default"
+});
+if (!gl) { alert("WebGL desteklenmiyor."); throw new Error("No WebGL"); }
+let glContextLost = false;
+function onGlContextLost(e) {
+  e.preventDefault();
+  glContextLost = true;
+  if (typeof rafId !== "undefined" && rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+}
+function onGlContextRestored() {
+  glContextLost = false;
+  if (typeof worldPaused !== "undefined" && !worldPaused && !isDisposed && !rafId) {
+    lastMs = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+}
+canvas.addEventListener("webglcontextlost", onGlContextLost, false);
+canvas.addEventListener("webglcontextrestored", onGlContextRestored, false);
+
+const VS = `
+attribute vec3 aPos;
+attribute vec3 aNor;
+attribute vec2 aUv;
+uniform mat4 uProj, uView, uModel;
+varying vec3 vNor;
+varying vec2 vUv;
+varying float vDist;
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vec4 vp = uView * wp;
+  gl_Position = uProj * vp;
+  vNor = mat3(uModel) * aNor;
+  vUv = aUv;
+  vDist = length(vp.xyz);
+}`;
+
+const FS = `
+precision mediump float;
+uniform vec3 uColor;
+uniform sampler2D uTex;
+uniform float uUseTex;
+uniform vec2 uUvScale;
+uniform vec3 uSunDir;
+uniform vec3 uFogCol;
+uniform float uFogStart, uFogEnd;
+uniform float uUnlit;
+varying vec3 vNor;
+varying vec2 vUv;
+varying float vDist;
+void main() {
+  vec3 base = uUseTex > 0.5 ? texture2D(uTex, vUv * uUvScale).rgb * uColor : uColor;
+  vec3 n = normalize(vNor);
+  float ndl = max(dot(n, uSunDir), 0.0);
+  float hemi = n.y * 0.5 + 0.5;
+  vec3 lit = base * mix(vec3(0.46, 0.53, 0.62), vec3(0.95, 0.96, 1.0), hemi) * 0.62 + base * vec3(1.0, 0.96, 0.86) * ndl * 0.68;
+  vec3 col = mix(lit, base, uUnlit);
+  float fogF = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+  gl_FragColor = vec4(mix(col, uFogCol, fogF), 1.0);
+}`;
+
+function mkShader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, mkShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, mkShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {
+  aPos: gl.getAttribLocation(prog, "aPos"),
+  aNor: gl.getAttribLocation(prog, "aNor"),
+  aUv:  gl.getAttribLocation(prog, "aUv"),
+  uProj: gl.getUniformLocation(prog, "uProj"),
+  uView: gl.getUniformLocation(prog, "uView"),
+  uModel: gl.getUniformLocation(prog, "uModel"),
+  uColor: gl.getUniformLocation(prog, "uColor"),
+  uTex: gl.getUniformLocation(prog, "uTex"),
+  uUseTex: gl.getUniformLocation(prog, "uUseTex"),
+  uUvScale: gl.getUniformLocation(prog, "uUvScale"),
+  uSunDir: gl.getUniformLocation(prog, "uSunDir"),
+  uFogCol: gl.getUniformLocation(prog, "uFogCol"),
+  uFogStart: gl.getUniformLocation(prog, "uFogStart"),
+  uFogEnd: gl.getUniformLocation(prog, "uFogEnd"),
+  uUnlit: gl.getUniformLocation(prog, "uUnlit")
+};
+
+gl.enable(gl.DEPTH_TEST);
+gl.enable(gl.CULL_FACE);
+gl.cullFace(gl.BACK);
+const FOG_COL = [0.72, 0.85, 0.94];
+gl.clearColor(FOG_COL[0], FOG_COL[1], FOG_COL[2], 1.0);
+gl.uniform3fv(loc.uFogCol, FOG_COL);
+gl.uniform1f(loc.uFogStart, 40.0);
+gl.uniform1f(loc.uFogEnd, 122.0);
+const sunLen = Math.hypot(0.55, 0.82, 0.42);
+gl.uniform3fv(loc.uSunDir, [0.55/sunLen, 0.82/sunLen, 0.42/sunLen]);
+gl.uniform1i(loc.uTex, 0);
+
+/* ============================================================================
+ * 5. PAYLAŞILAN GEOMETRİ HAVUZU
+ * ============================================================================ */
+function makeMesh(verts) {
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  return { buf, count: verts.length / 8 };
+}
+function pushQuad(arr, a,b,c,d, nx,ny,nz, u1=1, v1=1) {
+  arr.push(
+    a[0],a[1],a[2],nx,ny,nz,0,v1, b[0],b[1],b[2],nx,ny,nz,u1,v1, c[0],c[1],c[2],nx,ny,nz,u1,0,
+    a[0],a[1],a[2],nx,ny,nz,0,v1, c[0],c[1],c[2],nx,ny,nz,u1,0,  d[0],d[1],d[2],nx,ny,nz,0,0
+  );
+}
+const cubeV = [];
+pushQuad(cubeV, [-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5], 0,0,1);
+pushQuad(cubeV, [.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5], 0,0,-1);
+pushQuad(cubeV, [-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5], 0,1,0);
+pushQuad(cubeV, [-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5], 0,-1,0);
+pushQuad(cubeV, [.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5], 1,0,0);
+pushQuad(cubeV, [-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5], -1,0,0);
+const MESH_BOX = makeMesh(cubeV);
+
+const qV = [];
+pushQuad(qV, [-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,.5,0], 0,0,1);
+const MESH_QUAD = makeMesh(qV);
+
+function buildCyl(segs) {
+  const v = [];
+  for (let i=0;i<segs;i++) {
+    const a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2;
+    const x0=Math.cos(a0)*0.5, z0=Math.sin(a0)*0.5, x1=Math.cos(a1)*0.5, z1=Math.sin(a1)*0.5;
+    const mx=Math.cos((a0+a1)/2), mz=Math.sin((a0+a1)/2);
+    pushQuad(v, [x1,-.5,z1],[x0,-.5,z0],[x0,.5,z0],[x1,.5,z1], mx,0,mz);
+    v.push(0,.5,0,0,1,0,.5,.5, x1,.5,z1,0,1,0,.5,.5, x0,.5,z0,0,1,0,.5,.5);
+  }
+  return makeMesh(v);
+}
+function buildTaperCyl(segs, topR=0.35, botR=0.5) {
+  const v = [];
+  for (let i=0;i<segs;i++) {
+    const a0=(i/segs)*Math.PI*2, a1=((i+1)/segs)*Math.PI*2;
+    const c0=Math.cos(a0), s0=Math.sin(a0), c1=Math.cos(a1), s1=Math.sin(a1);
+    const bx0=c0*botR, bz0=s0*botR, bx1=c1*botR, bz1=s1*botR;
+    const tx0=c0*topR, tz0=s0*topR, tx1=c1*topR, tz1=s1*topR;
+    const mx=Math.cos((a0+a1)/2), mz=Math.sin((a0+a1)/2);
+    const sl = Math.hypot(1, botR - topR);
+    pushQuad(v, [bx1,-.5,bz1],[bx0,-.5,bz0],[tx0,.5,tz0],[tx1,.5,tz1], mx/sl,(botR-topR)/sl,mz/sl);
+    v.push(0,.5,0,0,1,0,.5,.5, tx1,.5,tz1,0,1,0,.5,.5, tx0,.5,tz0,0,1,0,.5,.5);
+  }
+  return makeMesh(v);
+}
+const MESH_CYL = buildCyl(12);
+const MESH_TAPER_CYL = buildTaperCyl(8, 0.34, 0.5);
+
+function buildSphere(lonSegs=7, latSegs=5) {
+  const v = [];
+  for (let la=0; la<latSegs; la++) {
+    const t0 = (la/latSegs)*Math.PI, t1 = ((la+1)/latSegs)*Math.PI;
+    const y0 = Math.cos(t0)*0.5, r0 = Math.sin(t0)*0.5;
+    const y1 = Math.cos(t1)*0.5, r1 = Math.sin(t1)*0.5;
+    for (let lo=0; lo<lonSegs; lo++) {
+      const p0 = (lo/lonSegs)*Math.PI*2, p1 = ((lo+1)/lonSegs)*Math.PI*2;
+      const a=[Math.cos(p0)*r0,y0,Math.sin(p0)*r0];
+      const b=[Math.cos(p0)*r1,y1,Math.sin(p0)*r1];
+      const c=[Math.cos(p1)*r1,y1,Math.sin(p1)*r1];
+      const d=[Math.cos(p1)*r0,y0,Math.sin(p1)*r0];
+      const pushV = (pt) => {
+        const l = Math.hypot(pt[0], pt[1], pt[2]) || 1;
+        v.push(pt[0],pt[1],pt[2], pt[0]/l,pt[1]/l,pt[2]/l, 0.5,0.5);
+      };
+      if (la > 0) { pushV(a); pushV(b); pushV(c); }
+      if (la < latSegs - 1) { pushV(a); pushV(c); pushV(d); }
+    }
+  }
+  return makeMesh(v);
+}
+const MESH_SPHERE = buildSphere(7, 5);
+
+// Single batched palm crown mesh (6 arched drooping fronds in 1 draw call!)
+function buildPalmCrown(fronds=6) {
+  const v = [];
+  for (let i=0; i<fronds; i++) {
+    const a = (i / fronds) * Math.PI * 2;
+    const sa = Math.sin(a), ca = Math.cos(a);
+    const rx = ca, rz = -sa;
+    const pt = (r, y, w) => [sa*r + rx*w, y, ca*r + rz*w];
+    const p0L = pt(0.10, 0.12, -0.18), p0R = pt(0.10, 0.12, 0.18);
+    const p1L = pt(1.55, 0.28, -0.34), p1R = pt(1.55, 0.28, 0.34);
+    const p2L = pt(2.65, -0.58, -0.12), p2R = pt(2.65, -0.58, 0.12);
+    // Upper & underside triangles so fronds read smoothly from ground or bird's-eye camera
+    pushQuad(v, p0L, p0R, p1R, p1L, 0, 0.96, 0.18);
+    pushQuad(v, p1L, p1R, p2R, p2L, sa*0.48, 0.78, ca*0.48);
+    pushQuad(v, p0R, p0L, p1L, p1R, 0, -0.96, -0.18);
+    pushQuad(v, p1R, p1L, p2L, p2R, -sa*0.48, -0.78, -ca*0.48);
+  }
+  return makeMesh(v);
+}
+const MESH_PALM_CROWN = buildPalmCrown(6);
+
+let activeMesh = null;
+function bindMesh(m) {
+  if (activeMesh === m) return;
+  activeMesh = m;
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 32, 0);
+  gl.enableVertexAttribArray(loc.aNor); gl.vertexAttribPointer(loc.aNor, 3, gl.FLOAT, false, 32, 12);
+  gl.enableVertexAttribArray(loc.aUv);  gl.vertexAttribPointer(loc.aUv,  2, gl.FLOAT, false, 32, 24);
+}
+const modelM = new Float32Array(16), viewM = new Float32Array(16), projM = new Float32Array(16);
+function draw(mesh, x,y,z, ry, sx,sy,sz, rgb, tex=null, us=1, vs=1, unlit=0, rx=0, rz=0) {
+  bindMesh(mesh);
+  M.trs(modelM, x,y,z, ry, sx,sy,sz, rx, rz);
+  gl.uniformMatrix4fv(loc.uModel, false, modelM);
+  gl.uniform3fv(loc.uColor, rgb);
+  gl.uniform2f(loc.uUvScale, us, vs);
+  gl.uniform1f(loc.uUnlit, unlit);
+  if (tex) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1f(loc.uUseTex, 1.0); }
+  else     { gl.uniform1f(loc.uUseTex, 0.0); }
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+/* ============================================================================
+ * 6. PROSEDÜREL DOKULAR & TEKİL POI DİNAMİK TABELA CACHE
+ * ============================================================================ */
+function makeTex(cnv, wrapRepeat=false) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cnv);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const wm = wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wm);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wm);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+
+function makeSignTex(cnv) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cnv);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+const asphaltTex = (() => {
+  const c = document.createElement("canvas"); c.width=c.height=256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#3c434d"; g.fillRect(0,0,256,256);
+  for (let i=0;i<1600;i++) {
+    const v = 50 + (Math.random()*28|0);
+    g.fillStyle = `rgb(${v},${v+3},${v+8})`; g.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+  }
+  return makeTex(c, true);
+})();
+
+// 1-bay x 1-floor architectural tile so windows never squish or slice at any building height or LOW quality
+const facadeTex = (() => {
+  const c = document.createElement("canvas"); c.width=c.height=256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#f2f0ea"; g.fillRect(0,0,256,256);
+  // Subtle plaster grain
+  for (let i=0;i<420;i++) {
+    const v = 228 + (Math.random()*20|0);
+    g.fillStyle = `rgba(${v},${v-2},${v-6},0.28)`;
+    g.fillRect(Math.random()*256, Math.random()*256, 3, 3);
+  }
+  // Subtle floor slab band & shadow
+  g.fillStyle = "rgba(30,41,59,0.12)"; g.fillRect(0, 238, 256, 18);
+  g.fillStyle = "rgba(255,255,255,0.45)"; g.fillRect(0, 234, 256, 4);
+  // Subtle vertical pilaster seam
+  g.fillStyle = "rgba(30,41,59,0.06)"; g.fillRect(0, 0, 6, 256); g.fillRect(250, 0, 6, 256);
+  // Window recessed stone frame
+  const wx = 54, wy = 44, ww = 148, wh = 146;
+  g.fillStyle = "#cbd5e1"; g.fillRect(wx-10, wy-10, ww+20, wh+20);
+  g.fillStyle = "#94a3b8"; g.fillRect(wx-10, wy-10, ww+20, 8);
+  // Reflective glass gradient
+  const grad = g.createLinearGradient(wx, wy, wx, wy+wh);
+  grad.addColorStop(0, "#3b6084"); grad.addColorStop(0.55, "#23394f"); grad.addColorStop(1, "#162433");
+  g.fillStyle = grad; g.fillRect(wx, wy, ww, wh);
+  // Crisp sky reflection streaks
+  g.fillStyle = "rgba(224,242,254,0.22)";
+  g.fillRect(wx+14, wy+10, 32, wh-22);
+  g.fillStyle = "rgba(224,242,254,0.10)";
+  g.fillRect(wx+54, wy+10, 14, wh-22);
+  g.fillRect(wx+96, wy+10, 24, wh-22);
+  // White PVC mullions (center + transom)
+  g.fillStyle = "#f1f5f9";
+  g.fillRect(wx + ww*0.5 - 4, wy, 8, wh);
+  g.fillRect(wx, wy + wh*0.32 - 3, ww, 6);
+  g.strokeStyle = "#e2e8f0"; g.lineWidth = 6; g.strokeRect(wx+3, wy+3, ww-6, wh-6);
+  // Protruding stone sill + drop shadow
+  g.fillStyle = "#e2e8f0"; g.fillRect(wx-16, wy+wh+2, ww+32, 16);
+  g.fillStyle = "rgba(15,23,42,0.18)"; g.fillRect(wx-14, wy+wh+18, ww+28, 7);
+  return makeTex(c, true);
+})();
+
+const sidewalkTex = (() => {
+  const c = document.createElement("canvas"); c.width=c.height=128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#b8bec6"; g.fillRect(0,0,128,128);
+  g.strokeStyle = "#959ca6"; g.lineWidth = 2;
+  for (let i=0;i<=128;i+=32) { g.beginPath(); g.moveTo(i,0); g.lineTo(i,128); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(128,i); g.stroke(); }
+  return makeTex(c, true);
+})();
+
+// Property Status Helper
+function getPropStatusMeta(p) {
+  const isOwner = p.ownerId && p.ownerId === eco.uid;
+  const isTenant = p.tenantId && p.tenantId === eco.uid;
+  if (isOwner) return { label: "SENİN", bg: "#16a34a", fg: "#ffffff" };
+  if (isTenant) return { label: "KİRALADIN", bg: "#0284c7", fg: "#ffffff" };
+  if (p.tenantId) return { label: "KİRALANDI", bg: "#dc2626", fg: "#ffffff" };
+  if (p.ownerId) return { label: "SAHİPLİ", bg: "#475569", fg: "#f8fafc" };
+  if (p.isForSale === false && p.isForRent === false) return { label: "KAPALI", bg: "#64748b", fg: "#f8fafc" };
+  if (p.isForSale === false && p.isForRent !== false) return { label: "KİRALIK", bg: "#0284c7", fg: "#ffffff" };
+  return { label: "SATILIK", bg: "#f5c518", fg: "#0b151e" };
+}
+
+// Single-POI Dynamic Signboard Texture Cache: id -> { tex, sig }
+const signTexMap = new Map();
+const propSig = (p) => `${p.name}|${p.category}|${p.nameVersion || p.version}|${p.ownerId}|${p.tenantId}|${p.isForSale !== false}|${p.isForRent !== false}|${p.bg}|${p.fg}|${eco.uid}`;
+
+function buildSignTexture(p) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = p.bg || "#1E3A5F"; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = p.fg || "#F5C518"; g.lineWidth = 7; g.strokeRect(8, 8, 496, 112);
+
+  // Title
+  g.fillStyle = p.fg || "#F5C518";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "900 40px system-ui, sans-serif";
+  const label = (p.name || "").toUpperCase();
+  g.fillText(label.length > 21 ? label.slice(0,21) : label, 256, 46, 456);
+
+  // Bottom row: Status badge pill + category + version
+  const st = getPropStatusMeta(p);
+  g.fillStyle = st.bg;
+  g.beginPath();
+  g.roundRect ? g.roundRect(30, 74, 150, 34, 8) : g.rect(30, 74, 150, 34);
+  g.fill();
+  g.fillStyle = st.fg;
+  g.font = "900 19px system-ui, sans-serif";
+  g.fillText(st.label, 105, 92);
+
+  g.fillStyle = "rgba(255,255,255,0.92)";
+  g.textAlign = "left";
+  g.font = "700 20px ui-monospace, monospace";
+  g.fillText(`${p.type === "HOME" ? "KONUT" : (p.category || "ESNAF")} • v${p.version || 1}`, 196, 92, 282);
+
+  const old = signTexMap.get(p.id);
+  if (old) gl.deleteTexture(old.tex);
+  // Use linear non-mipmapped texture so distant/LOW signboards stay razor-sharp without atlas bleeding
+  const tex = makeSignTex(c);
+  signTexMap.set(p.id, { tex, sig: propSig(p) });
+  return tex;
+}
+
+function getSignTex(p) {
+  const entry = signTexMap.get(p.id);
+  if (!entry || entry.sig !== propSig(p)) return buildSignTexture(p);
+  return entry.tex;
+}
+
+function applyPropPatch(item) {
+  if (!item || !item.id) return false;
+  const p = propById(item.id);
+  if (!p) return false;
+
+  const incomingVer = typeof item.nameVersion === "number"
+    ? item.nameVersion
+    : (typeof item.version === "number" ? item.version : null);
+  // Ignore stale lower-version signboard patches during live sync
+  if (eco.cloudMode && incomingVer !== null && incomingVer < (p.nameVersion || p.version || 1)) {
+    return false;
+  }
+
+  const beforeSig = propSig(p);
+  if (item.displayName || item.name) p.name = item.displayName || item.name;
+  if (typeof item.category === "string" && item.category.trim()) p.category = item.category.trim();
+  if (incomingVer !== null) {
+    p.version = incomingVer;
+    p.nameVersion = incomingVer;
+  }
+  if (item.themeBgHex) p.bg = item.themeBgHex;
+  if (item.themeFgHex) p.fg = item.themeFgHex;
+  if (typeof item.ownerId === "string") p.ownerId = item.ownerId;
+  if (typeof item.ownerName === "string") p.ownerName = item.ownerName;
+  if (typeof item.tenantId === "string") p.tenantId = item.tenantId;
+  if (typeof item.tenantName === "string") p.tenantName = item.tenantName;
+  if (typeof item.salePrice === "number") p.salePrice = item.salePrice;
+  if (typeof item.weeklyRent === "number") p.weeklyRent = item.weeklyRent;
+  if (typeof item.isForSale === "boolean") p.isForSale = item.isForSale;
+  if (typeof item.isForRent === "boolean") p.isForRent = item.isForRent;
+
+  if (propSig(p) !== beforeSig) {
+    buildSignTexture(p); // Refresh ONLY this single poi_id canvas texture!
+    return true;
+  }
+  return false;
+}
+
+/* Android / Firebase Live Dynamic Signboard & Economy Hooks */
+window.updatePropertySign = function(propObj) {
+  const item = typeof propObj === "string" ? JSON.parse(propObj) : propObj;
+  const redrawn = applyPropPatch(item);
+  if (redrawn || item) cachePropsOnlyToLocal();
+  if (activeModalPropId && activeModalPropId === item.id) renderPropModal(propById(activeModalPropId));
+};
+
+window.syncEconomyState = function(balance, uid, propsArray, lastShiftTickMs, garageJson) {
+  eco.cloudMode = true;
+  if (typeof balance === "number") eco.balance = balance;
+  if (typeof uid === "string" && uid) eco.uid = uid;
+  if (typeof lastShiftTickMs === "number" && lastShiftTickMs > 0) eco.lastShiftTick = lastShiftTickMs;
+  if (garageJson && typeof garageJson === "object") {
+    if (Array.isArray(garageJson.ownedVehicles) && garageJson.ownedVehicles.length) eco.ownedVehicles = garageJson.ownedVehicles;
+    if (typeof garageJson.activeVehicleId === "string") eco.activeVehicleId = garageJson.activeVehicleId;
+    if (garageJson.vehicleStates && typeof garageJson.vehicleStates === "object") {
+      Object.keys(garageJson.vehicleStates).forEach(vid => {
+        const s = garageJson.vehicleStates[vid];
+        if (s) {
+          eco.vehicleStates[vid] = { fuel: Number(s.fuel ?? 100), damage: Number(s.damage ?? 0) };
+        }
+      });
+    }
+    syncVehicleObjectsFromEco();
+  }
+  updateWalletUI();
+  if (Array.isArray(propsArray)) {
+    let anyRedrawn = false;
+    propsArray.forEach(item => { if (applyPropPatch(item)) anyRedrawn = true; });
+    if (anyRedrawn) cachePropsOnlyToLocal();
+  }
+  if (activeModalPropId) renderPropModal(propById(activeModalPropId));
+  if (jobPickerOpen) renderJobPicker();
+  if (garageOpen) renderGarageModal();
+};
+
+window.updateBusinessSign = function(id, newName, version, bgHex, fgHex) {
+  applyPropPatch({ id, displayName: newName, nameVersion: version, themeBgHex: bgHex, themeFgHex: fgHex });
+};
+
+window.syncBusinesses = function(list) {
+  if (!Array.isArray(list)) return;
+  list.forEach(item => applyPropPatch(item));
+};
+
+/* ============================================================================
+ * 7. MÜLK KARTI, GÖREV SİSTEMİ, GARAJ/GALERİ & MODALSTACK
+ * ============================================================================ */
+let activeModalPropId = null;
+let jobPickerOpen = false;
+let garageOpen = false;
+let jobHudCollapsed = false;
+let activeJob = null;
+const backdrop = document.getElementById("prop-modal-backdrop");
+const jobPickerBackdrop = document.getElementById("job-picker-backdrop");
+const garageBackdrop = document.getElementById("garage-backdrop");
+const jobHudEl = document.getElementById("job-hud");
+
+function notifyOverlayState() {
+  const anyOpen = Boolean(activeModalPropId || jobPickerOpen || garageOpen || (activeJob && !jobHudCollapsed));
+  if (window.AndroidGame && typeof window.AndroidGame.setOverlayState === "function") {
+    window.AndroidGame.setOverlayState(anyOpen);
+  }
+}
+
+window.handleBackPress = function() {
+  if (garageOpen) { closeGarageModal(); return true; }
+  if (activeModalPropId) { closePropModal(); return true; }
+  if (jobPickerOpen) { closeJobPicker(); return true; }
+  if (activeJob && !jobHudCollapsed) {
+    jobHudCollapsed = true;
+    jobHudEl.classList.add("collapsed");
+    document.getElementById("job-toggle-btn").textContent = "Görev";
+    notifyOverlayState();
+    return true;
+  }
+  return false;
+};
+
+function getFrontPoint(p) {
+  const nx = Math.sin(p.rotY), nz = Math.cos(p.rotY);
+  const dist = p.d * 0.5 + 2.4;
+  return { x: p.x + nx * dist, z: p.z + nz * dist };
+}
+
+function makeJobId(prefix) {
+  return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function renderLedgerMini() {
+  const box = document.getElementById("jp-ledger");
+  if (eco.cloudMode) {
+    box.innerHTML = `<div style="color:#94a3b8;">Bulut modu aktif • Tüm JOB_REWARD / JOB_PENALTY / BUSINESS_INCOME kayıtları Mülk sekmesindeki Ekonomi Defterine yazılır.</div>`;
+    return;
+  }
+  if (!eco.ledger.length) {
+    box.innerHTML = `<div style="color:#64748b;">Henüz hareket yok.</div>`;
+    return;
+  }
+  box.innerHTML = eco.ledger.slice(0, 6).map(r => {
+    const pos = r.deltaAmount >= 0;
+    const col = pos ? "#4ade80" : "#f87171";
+    const sign = pos ? "+" : "-";
+    return `<div class="led-row"><span>${r.description}</span><span style="color:${col};font-family:ui-monospace,monospace;font-weight:800;">${sign}${fmtTry(Math.abs(r.deltaAmount))}</span></div>`;
+  }).join("");
+}
+
+function renderJobPicker() {
+  const shiftBtn = document.getElementById("jp-claim-shift");
+  const shiftDesc = document.getElementById("jp-shift-desc");
+  const ownedBiz = BUSINESSES.filter(b => b.ownerId === eco.uid).length;
+  const rentedBiz = BUSINESSES.filter(b => b.tenantId === eco.uid && b.ownerId !== eco.uid).length;
+  const totalBiz = ownedBiz + rentedBiz;
+  const est = ownedBiz * 650 + rentedBiz * 400;
+  const rem = Math.max(0, (eco.lastShiftTick + SHIFT_COOLDOWN_MS) - Date.now());
+  if (totalBiz === 0) {
+    shiftDesc.textContent = "Gelir için önce bir işletme satın al veya kirala.";
+    shiftBtn.disabled = !eco.cloudMode;
+    shiftBtn.textContent = "Tahsil Et";
+  } else if (rem > 0) {
+    shiftDesc.textContent = `${totalBiz} işletme (~${fmtTry(est)}) • ${Math.ceil(rem / 1000)} sn sonra hazır`;
+    shiftBtn.disabled = true;
+    shiftBtn.textContent = Math.ceil(rem / 1000) + "s";
+  } else {
+    shiftDesc.textContent = `${totalBiz} işletme hazır • Tahmini +${fmtTry(est)}`;
+    shiftBtn.disabled = false;
+    shiftBtn.textContent = "Tahsil Et";
+  }
+  renderLedgerMini();
+}
+
+function openJobPicker() {
+  jobPickerOpen = true;
+  renderJobPicker();
+  jobPickerBackdrop.style.display = "flex";
+  notifyOverlayState();
+}
+function closeJobPicker() {
+  jobPickerOpen = false;
+  jobPickerBackdrop.style.display = "none";
+  notifyOverlayState();
+}
+
+function startJob(type) {
+  if (activeJob && !activeJob.settled) {
+    showSysToast("Önce mevcut görevi tamamla veya iptal et.");
+    return;
+  }
+  let pickupId = "", targetId = "", phase = "PICKUP", label = "", baseReward = 550, penalty = 150, maxSec = 80;
+  if (type === "PIDE_DELIVERY") {
+    pickupId = "poi_alacam_031";
+    const cands = ALL_PROPS.filter(p => p.id !== pickupId);
+    targetId = cands[Math.floor(Math.random() * cands.length)].id;
+    label = "Pide Teslimatı"; baseReward = 650; penalty = 180; maxSec = 75; phase = "PICKUP";
+  } else if (type === "MARKET_PARCEL") {
+    pickupId = "poi_alacam_008";
+    const cands = BUSINESSES.filter(b => b.id !== pickupId);
+    targetId = cands[Math.floor(Math.random() * cands.length)].id;
+    label = "Market Paketi"; baseReward = 550; penalty = 150; maxSec = 85; phase = "PICKUP";
+  } else {
+    const mine = ALL_PROPS.filter(p => p.ownerId === eco.uid || p.tenantId === eco.uid);
+    targetId = (mine.length ? mine[Math.floor(Math.random() * mine.length)] : ALL_PROPS[Math.floor(Math.random() * ALL_PROPS.length)]).id;
+    label = mine.length ? "Mülk Bakım" : "Belediye Kontrol";
+    baseReward = 500; penalty = 120; maxSec = 95; phase = "CHECK";
+  }
+
+  activeJob = {
+    id: makeJobId(type === "PIDE_DELIVERY" ? "pd" : type === "MARKET_PARCEL" ? "mk" : "mc"),
+    type, label, phase, pickupId, targetId,
+    remainingSec: maxSec, maxSec, baseReward, penalty, settled: false, bonusBike: false
+  };
+  jobHudCollapsed = false;
+  jobHudEl.classList.remove("collapsed");
+  document.getElementById("job-toggle-btn").textContent = "–";
+  closeJobPicker();
+  updateJobHudVisual();
+  const focus = propById(phase === "PICKUP" ? pickupId : targetId);
+  showSysToast(`${label} başladı! Hedef: ${focus ? focus.name : ""}`);
+  notifyOverlayState();
+}
+
+function settleJobReward(job) {
+  if (!job || job.settled) return;
+  job.settled = true;
+  const speedBonus = job.remainingSec > job.maxSec * 0.45 ? 180 : (job.remainingSec > job.maxSec * 0.2 ? 80 : 0);
+  const vehSpec = vSpecById(player.vehicle ? player.vehicle.id : eco.activeVehicleId);
+  const vehBonus = (job.type === "PIDE_DELIVERY" || job.type === "MARKET_PARCEL") ? vehSpec.bonus : 0;
+  const totalBonus = speedBonus + vehBonus;
+  const tgt = propById(job.targetId);
+  const desc = `${job.label} → ${tgt ? tgt.name : ""}`.slice(0, 75);
+
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.claimJobReward === "function") {
+    window.AndroidGame.claimJobReward(job.id, job.type, job.baseReward, totalBonus, desc);
+  } else {
+    if (eco.claimedJobIds.includes(job.id)) {
+      showSysToast("Bu görev zaten ödüllendirildi.");
+      activeJob = null; notifyOverlayState(); return;
+    }
+    const total = job.baseReward + totalBonus;
+    eco.claimedJobIds.push(job.id);
+    if (eco.claimedJobIds.length > 40) eco.claimedJobIds.shift();
+    eco.balance += total;
+    eco.deliveriesCompleted += 1;
+    pushLocalLedger("JOB_REWARD", total, desc);
+    saveLocalEco(); updateWalletUI();
+    showSysToast(`${job.label} tamamlandı! +${fmtTry(total)}` + (totalBonus ? ` (+${fmtTry(totalBonus)} bonus)` : ""));
+  }
+  activeJob = null;
+  jobHudEl.style.display = "none";
+  notifyOverlayState();
+}
+
+function settleJobPenalty(job, reasonLabel) {
+  if (!job || job.settled) return;
+  job.settled = true;
+  const desc = `${job.label} (${reasonLabel})`.slice(0, 75);
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.applyJobPenalty === "function") {
+    window.AndroidGame.applyJobPenalty(job.id, job.type, job.penalty, desc);
+  } else {
+    if (!eco.claimedJobIds.includes(job.id)) {
+      eco.claimedJobIds.push(job.id);
+      if (eco.claimedJobIds.length > 40) eco.claimedJobIds.shift();
+      const actual = Math.min(job.penalty, eco.balance);
+      eco.balance = Math.max(0, eco.balance - actual);
+      pushLocalLedger("JOB_PENALTY", -actual, desc);
+      saveLocalEco(); updateWalletUI();
+      showSysToast(`${job.label} ${reasonLabel}: -${fmtTry(actual)} ceza`);
+    }
+  }
+  activeJob = null;
+  jobHudEl.style.display = "none";
+  notifyOverlayState();
+}
+
+function claimBusinessShift() {
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.claimBusinessShiftIncome === "function") {
+    window.AndroidGame.claimBusinessShiftIncome();
+    return;
+  }
+  const now = Date.now();
+  const rem = (eco.lastShiftTick + SHIFT_COOLDOWN_MS) - now;
+  if (eco.lastShiftTick > 0 && rem > 0) {
+    showSysToast(`İş başı geliri için ${Math.ceil(rem / 1000)} sn bekle.`);
+    return;
+  }
+  let income = 0, count = 0;
+  BUSINESSES.forEach(b => {
+    if (b.ownerId === eco.uid) { income += 650; count++; }
+    else if (b.tenantId === eco.uid) { income += 400; count++; }
+  });
+  if (count === 0) {
+    showSysToast("Önce bir işletme satın al veya kirala.");
+    return;
+  }
+  eco.balance += income;
+  eco.lastShiftTick = now;
+  pushLocalLedger("BUSINESS_INCOME", income, `${count} işletme iş başı geliri`);
+  saveLocalEco(); updateWalletUI(); renderJobPicker();
+  showSysToast(`İş başı geliri alındı: +${fmtTry(income)} (${count} işletme)`);
+}
+
+function triggerJobStepAction() {
+  if (!activeJob || activeJob.settled) return;
+  const focusId = activeJob.phase === "PICKUP" ? activeJob.pickupId : activeJob.targetId;
+  const focus = propById(focusId);
+  if (!focus) return;
+  const fp = getFrontPoint(focus);
+  if (Math.hypot(fp.x - player.x, fp.z - player.z) > 6.8) return;
+
+  if (activeJob.phase === "PICKUP") {
+    activeJob.phase = "DROPOFF";
+    if (player.vehicle && player.vehicle.id === "bike") activeJob.bonusBike = true;
+    const tgt = propById(activeJob.targetId);
+    showSysToast(`Paket alındı! Hedef: ${tgt ? tgt.name : ""}`);
+    updateJobHudVisual();
+  } else {
+    settleJobReward(activeJob);
+  }
+}
+
+function updateJobHudVisual() {
+  if (!activeJob || activeJob.settled) { jobHudEl.style.display = "none"; return; }
+  jobHudEl.style.display = "flex";
+  const phaseDot = document.getElementById("job-phase-dot");
+  if (activeJob.phase === "PICKUP") {
+    jobHudEl.className = "pickup" + (jobHudCollapsed ? " collapsed" : "");
+    phaseDot.textContent = "ALIŞ"; phaseDot.style.background = "#f5c518"; phaseDot.style.color = "#0b151e";
+  } else if (activeJob.phase === "DROPOFF") {
+    jobHudEl.className = "dropoff" + (jobHudCollapsed ? " collapsed" : "");
+    phaseDot.textContent = "TESLİM"; phaseDot.style.background = "#22c55e"; phaseDot.style.color = "#052e16";
+  } else {
+    jobHudEl.className = "check" + (jobHudCollapsed ? " collapsed" : "");
+    phaseDot.textContent = "KONTROL"; phaseDot.style.background = "#38bdf8"; phaseDot.style.color = "#082f49";
+  }
+}
+
+function renderPropModal(p) {
+  if (!p) return;
+  const st = getPropStatusMeta(p);
+  const tagEl = document.getElementById("pm-tag");
+  tagEl.textContent = p.type === "HOME" ? "KONUT / DAİRE" : "TİCARİ İŞLETME";
+  tagEl.className = "pm-tag " + (p.type === "HOME" ? "home" : "biz");
+
+  document.getElementById("pm-title").textContent = p.name;
+  document.getElementById("pm-sub").textContent = `${p.street} • v${p.version || 1}`;
+  const statusEl = document.getElementById("pm-status");
+  statusEl.textContent = st.label;
+  statusEl.style.background = st.bg;
+  statusEl.style.color = st.fg;
+
+  document.getElementById("pm-sale").textContent = fmtTry(p.salePrice);
+  document.getElementById("pm-rent").textContent = fmtTry(p.weeklyRent) + "/hf";
+  document.getElementById("pm-owner").textContent = p.ownerId ? (p.ownerName || "Oyuncu") : "Belediye";
+  document.getElementById("pm-tenant").textContent = p.tenantId ? (p.tenantName || "Kiracı") : "Boş";
+
+  const isOwner = p.ownerId && p.ownerId === eco.uid;
+  const isTenant = p.tenantId && p.tenantId === eco.uid;
+  const forSale = p.isForSale !== false;
+  const forRent = p.isForRent !== false;
+  const buyBtn = document.getElementById("pm-buy");
+  const rentBtn = document.getElementById("pm-rent-btn");
+  const relBtn = document.getElementById("pm-release");
+
+  buyBtn.disabled = Boolean(p.ownerId) || !forSale || eco.balance < p.salePrice;
+  buyBtn.textContent = p.ownerId
+    ? (isOwner ? "Sahibisin" : "Satıldı")
+    : (!forSale ? "Satışa Kapalı" : `Satın Al (${fmtTry(p.salePrice)})`);
+
+  rentBtn.disabled = Boolean(p.tenantId) || !forRent || eco.balance < p.weeklyRent;
+  rentBtn.textContent = p.tenantId
+    ? (isTenant ? "Kiracısın" : "Dolu")
+    : (!forRent ? "Kiralama Kapalı" : `Kirala (${fmtTry(p.weeklyRent)})`);
+
+  if (isOwner || isTenant) {
+    relBtn.style.display = "block";
+    relBtn.textContent = isTenant ? "Kiracılığı Bırak" : "Mülkü Bırak";
+  } else {
+    relBtn.style.display = "none";
+  }
+
+  const gamesBtn = document.getElementById("pm-games-btn");
+  if (gamesBtn) {
+    const canPlay = Boolean(p.hasMiniGames || p.category === "Kafe" || p.category === "Oyun" || p.category === "Fırın");
+    gamesBtn.style.display = canPlay ? "block" : "none";
+    gamesBtn.textContent = p.defaultGame === "BILLIARDS"
+      ? "Masa Oyunları (Bilardo • Okey • Batak)"
+      : "Masa Oyunları (Okey • 101 • Batak • Bilardo)";
+  }
+
+  document.getElementById("pm-foot").textContent = eco.cloudMode
+    ? "Firestore runTransaction • anlık tekil tabela sync"
+    : "Yerel test modu (localStorage) • anlık tabela güncellemesi";
+}
+
+function openPropModal(p) {
+  if (!p) return;
+  activeModalPropId = p.id;
+  renderPropModal(p);
+  backdrop.style.display = "flex";
+  notifyOverlayState();
+}
+function closePropModal() {
+  activeModalPropId = null;
+  backdrop.style.display = "none";
+  notifyOverlayState();
+}
+
+document.getElementById("pm-close").addEventListener("click", closePropModal);
+backdrop.addEventListener("click", e => { if (e.target === backdrop) closePropModal(); });
+document.getElementById("jp-close").addEventListener("click", closeJobPicker);
+jobPickerBackdrop.addEventListener("click", e => { if (e.target === jobPickerBackdrop) closeJobPicker(); });
+document.getElementById("jp-start-pide").addEventListener("click", () => startJob("PIDE_DELIVERY"));
+document.getElementById("jp-start-market").addEventListener("click", () => startJob("MARKET_PARCEL"));
+document.getElementById("jp-start-check").addEventListener("click", () => startJob("PROPERTY_CHECK"));
+document.getElementById("jp-claim-shift").addEventListener("click", claimBusinessShift);
+document.getElementById("job-toggle-btn").addEventListener("click", () => {
+  jobHudCollapsed = !jobHudCollapsed;
+  jobHudEl.classList.toggle("collapsed", jobHudCollapsed);
+  document.getElementById("job-toggle-btn").textContent = jobHudCollapsed ? "Görev" : "–";
+  notifyOverlayState();
+});
+document.getElementById("job-cancel-btn").addEventListener("click", () => {
+  if (activeJob && !activeJob.settled) settleJobPenalty(activeJob, "iptal");
+});
+
+document.getElementById("pm-buy").addEventListener("click", () => {
+  const p = propById(activeModalPropId); if (!p) return;
+  if (eco.cloudMode && hasCloudBridge()) {
+    window.AndroidGame.buyProperty(p.id);
+  } else {
+    if (p.isForSale === false) { showSysToast("Bu mülk şu anda satışa kapalı."); return; }
+    if (p.ownerId) { showSysToast("Bu mülk zaten satın alınmış."); return; }
+    if (eco.balance < p.salePrice) { showSysToast(`Yetersiz bakiye (${fmtTry(eco.balance)})`); return; }
+    eco.balance -= p.salePrice;
+    p.ownerId = eco.uid; p.ownerName = "Sen (Yerel)"; p.version = (p.version || 1) + 1;
+    p.nameVersion = p.version;
+    if (!eco.ownedProperties.includes(p.id)) eco.ownedProperties.push(p.id);
+    buildSignTexture(p);
+    saveLocalEco(); updateWalletUI(); renderPropModal(p);
+    showSysToast(`${p.name} satın alındı! (-${fmtTry(p.salePrice)})`);
+  }
+});
+
+document.getElementById("pm-rent-btn").addEventListener("click", () => {
+  const p = propById(activeModalPropId); if (!p) return;
+  if (eco.cloudMode && hasCloudBridge()) {
+    window.AndroidGame.rentProperty(p.id);
+  } else {
+    if (p.isForRent === false) { showSysToast("Bu mülk şu anda kiralamaya kapalı."); return; }
+    if (p.tenantId) { showSysToast("Bu mülk zaten kiralanmış."); return; }
+    if (eco.balance < p.weeklyRent) { showSysToast(`İlk hafta kirası için yetersiz bakiye.`); return; }
+    eco.balance -= p.weeklyRent;
+    p.tenantId = eco.uid; p.tenantName = "Sen (Yerel)"; p.version = (p.version || 1) + 1;
+    p.nameVersion = p.version;
+    if (!eco.rentedProperties.includes(p.id)) eco.rentedProperties.push(p.id);
+    buildSignTexture(p);
+    saveLocalEco(); updateWalletUI(); renderPropModal(p);
+    showSysToast(`${p.name} 1 hafta kiralandı! (-${fmtTry(p.weeklyRent)})`);
+  }
+});
+
+document.getElementById("pm-release").addEventListener("click", () => {
+  const p = propById(activeModalPropId); if (!p) return;
+  if (eco.cloudMode && hasCloudBridge()) {
+    window.AndroidGame.releaseProperty(p.id);
+  } else {
+    if (p.tenantId === eco.uid) {
+      p.tenantId = ""; p.tenantName = "";
+      eco.rentedProperties = eco.rentedProperties.filter(id => id !== p.id);
+      showSysToast(`${p.name} kiracılık bırakıldı.`);
+    } else if (p.ownerId === eco.uid) {
+      p.ownerId = ""; p.ownerName = "Belediye (Satılık)";
+      eco.ownedProperties = eco.ownedProperties.filter(id => id !== p.id);
+      showSysToast(`${p.name} belediyeye devredildi.`);
+    }
+    p.version = (p.version || 1) + 1;
+    buildSignTexture(p);
+    saveLocalEco(); updateWalletUI(); renderPropModal(p);
+  }
+});
+
+document.getElementById("pm-games-btn").addEventListener("click", () => {
+  const p = propById(activeModalPropId); if (!p) return;
+  pushConditionSync(true); // Flush vehicle condition before entering salon
+  closePropModal();
+  if (window.AndroidGame && typeof window.AndroidGame.openMiniGames === "function") {
+    window.AndroidGame.openMiniGames(p.id, p.name, p.defaultGame || "OKEY", eco.balance);
+  } else {
+    showSysToast("Masa oyunları Android salon ekranında açılır.");
+  }
+});
+
+document.getElementById("wallet-pill").addEventListener("click", () => {
+  if (eco.cloudMode && hasCloudBridge()) {
+    window.AndroidGame.triggerRentTick();
+  } else {
+    processLocalWeeklyRent(true);
+  }
+});
+
+/* ============================================================================
+ * 8. OYUNCU, 5 ARAÇLIK KATALOG, GARAJ, YAKIT/HASAR FİZİĞİ
+ * ============================================================================ */
+const player = { x: 2.2, y: 0, z: 11.4, yaw: Math.PI, walkPhase: 0, vehicle: null };
+const car = { id: "sedan_red", kind: "CAR", label: "Kırmızı Sedan", x: -8.5, z: 4.5, yaw: Math.PI * 0.5, speed: 0, maxSpd: 22, accel: 15, turn: 2.3, lean: 0, color: "#E11D48" };
+const bike = { id: "courier_bike", kind: "BIKE", label: "55 Kurye Motoru", x: 8.5, z: -4.2, yaw: -Math.PI * 0.5, speed: 0, maxSpd: 25, accel: 20, turn: 2.9, lean: 0, color: "#2DD4BF" };
+let VEHICLES = [car, bike];
+let lastCondSyncMs = 0;
+
+function syncVehicleObjectsFromEco() {
+  const activeId = eco.activeVehicleId || "sedan_red";
+  const activeSpec = vSpecById(activeId);
+  // Keep primary drivable slot aligned with activeVehicleId
+  if (!VEHICLES.find(v => v.id === activeId)) {
+    const base = activeSpec.kind === "BIKE" ? bike : car;
+    const spawned = {
+      id: activeSpec.id, kind: activeSpec.kind, label: activeSpec.label,
+      x: base.x, z: base.z, yaw: base.yaw, speed: 0,
+      maxSpd: activeSpec.maxSpd, accel: activeSpec.accel, turn: activeSpec.turn, lean: 0, color: activeSpec.color
+    };
+    VEHICLES = activeSpec.kind === "BIKE" ? [VEHICLES[0], spawned] : [spawned, VEHICLES[1]];
+    if (player.vehicle && player.vehicle.kind === activeSpec.kind) {
+      spawned.x = player.vehicle.x; spawned.z = player.vehicle.z; spawned.yaw = player.vehicle.yaw;
+      player.vehicle = spawned;
+    }
+  }
+}
+
+function callActiveVehicleHere() {
+  syncVehicleObjectsFromEco();
+  const target = VEHICLES.find(v => v.id === eco.activeVehicleId) || VEHICLES[0];
+  let tx = player.x + Math.sin(player.yaw) * 3.2;
+  let tz = player.z + Math.cos(player.yaw) * 3.2;
+  if (isBlocked(tx, tz, 1.5)) { tx = -8.5; tz = 4.5; }
+  target.x = tx; target.z = tz; target.yaw = player.yaw; target.speed = 0;
+  showSysToast(`${target.label} yanına çağrıldı.`);
+}
+
+function makeVehTxId(prefix) {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function renderGarageModal() {
+  const listEl = document.getElementById("gv-list");
+  const activeSpec = vSpecById(eco.activeVehicleId);
+  const st = getVehState(activeSpec.id);
+  const fCost = calcFuelCost(activeSpec, st.fuel);
+  const rCost = calcRepairCost(activeSpec, st.damage);
+
+  const fuelBtn = document.getElementById("gv-fuel-btn");
+  fuelBtn.disabled = fCost <= 0 || eco.balance < fCost;
+  fuelBtn.textContent = fCost > 0 ? `Yakıt (${fmtTry(fCost)})` : "Depo Dolu";
+
+  const repBtn = document.getElementById("gv-repair-btn");
+  repBtn.disabled = rCost <= 0 || eco.balance < rCost;
+  repBtn.textContent = rCost > 0 ? `Tamir (${fmtTry(rCost)})` : "Sağlam";
+
+  listEl.innerHTML = VEHICLE_CATALOG.map(spec => {
+    const owned = eco.ownedVehicles.includes(spec.id);
+    const isActive = eco.activeVehicleId === spec.id;
+    const vs = getVehState(spec.id);
+    const btnHtml = owned
+      ? (isActive
+          ? `<button class="jp-btn alt" disabled style="min-width:74px;">Aktif</button>`
+          : `<button class="jp-btn" data-select="${spec.id}" style="min-width:74px;background:#38bdf8;color:#082f49;">Seç</button>`)
+      : `<button class="jp-btn" data-buy="${spec.id}" ${eco.balance < spec.price ? "disabled" : ""} style="min-width:86px;">${fmtTry(spec.price)}</button>`;
+
+    return `<div class="gv-card ${isActive ? "active" : ""}">
+      <div>
+        <div class="jp-title">${spec.kind === "BIKE" ? "🏍️" : "🚗"} ${spec.label}</div>
+        <div class="gv-meta">${Math.round(spec.maxSpd*3.6)} km/h • +₺${spec.bonus} kurye • ⛽${Math.round(vs.fuel)}% • 🔧${100-Math.round(vs.damage)}%</div>
+      </div>
+      ${btnHtml}
+    </div>`;
+  }).join("");
+
+  listEl.querySelectorAll("[data-buy]").forEach(b => b.addEventListener("click", () => buyGalleryVehicle(b.dataset.buy)));
+  listEl.querySelectorAll("[data-select]").forEach(b => b.addEventListener("click", () => selectGarageVehicle(b.dataset.select)));
+}
+
+function openGarageModal() {
+  pushConditionSync(true); // Force-flush pending vehicle fuel/damage before garage actions
+  garageOpen = true;
+  renderGarageModal();
+  garageBackdrop.style.display = "flex";
+  notifyOverlayState();
+}
+function closeGarageModal() {
+  garageOpen = false;
+  garageBackdrop.style.display = "none";
+  notifyOverlayState();
+}
+
+function buyGalleryVehicle(vid) {
+  const spec = vSpecById(vid);
+  const txId = makeVehTxId("vb");
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.buyVehicle === "function") {
+    window.AndroidGame.buyVehicle(vid, txId);
+  } else {
+    if (eco.ownedVehicles.includes(vid)) return;
+    if (eco.claimedVehTxIds.includes(txId)) return;
+    if (eco.balance < spec.price) { showSysToast("Yetersiz bakiye."); return; }
+    eco.claimedVehTxIds.push(txId);
+    eco.balance -= spec.price;
+    eco.ownedVehicles.push(vid);
+    eco.activeVehicleId = vid;
+    eco.vehicleStates[vid] = { fuel: 100, damage: 0 };
+    pushLocalLedger("VEHICLE_PURCHASE", -spec.price, `${spec.label} satın alındı`);
+    syncVehicleObjectsFromEco();
+    saveLocalEco(); updateWalletUI(); renderGarageModal();
+    showSysToast(`${spec.label} garaja eklendi! (-${fmtTry(spec.price)})`);
+  }
+}
+
+function selectGarageVehicle(vid) {
+  if (!eco.ownedVehicles.includes(vid)) return;
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.selectActiveVehicle === "function") {
+    window.AndroidGame.selectActiveVehicle(vid);
+  } else {
+    eco.activeVehicleId = vid;
+    syncVehicleObjectsFromEco();
+    saveLocalEco(); renderGarageModal();
+    showSysToast(`${vSpecById(vid).label} aktif araç seçildi.`);
+  }
+}
+
+function refuelActiveVehicle() {
+  const spec = vSpecById(eco.activeVehicleId);
+  const st = getVehState(spec.id);
+  const cost = calcFuelCost(spec, st.fuel);
+  if (cost <= 0) { showSysToast("Depo zaten dolu."); return; }
+  const txId = makeVehTxId("fl");
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.refuelVehicle === "function") {
+    window.AndroidGame.refuelVehicle(spec.id, Math.round(st.fuel), txId);
+  } else {
+    if (eco.balance < cost) { showSysToast("Yakıt için yetersiz bakiye."); return; }
+    eco.balance -= cost; st.fuel = 100;
+    pushLocalLedger("VEHICLE_FUEL", -cost, `${spec.label} yakıt doldurma`);
+    saveLocalEco(); updateWalletUI(); if (garageOpen) renderGarageModal();
+    showSysToast(`${spec.label} deposu dolduruldu (-${fmtTry(cost)})`);
+  }
+}
+
+function repairActiveVehicle() {
+  const spec = vSpecById(eco.activeVehicleId);
+  const st = getVehState(spec.id);
+  const cost = calcRepairCost(spec, st.damage);
+  if (cost <= 0) { showSysToast("Araç hasarsız."); return; }
+  const txId = makeVehTxId("rp");
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.repairVehicle === "function") {
+    window.AndroidGame.repairVehicle(spec.id, Math.round(st.damage), txId);
+  } else {
+    if (eco.balance < cost) { showSysToast("Tamir için yetersiz bakiye."); return; }
+    eco.balance -= cost; st.damage = 0;
+    pushLocalLedger("VEHICLE_REPAIR", -cost, `${spec.label} servis tamiri`);
+    saveLocalEco(); updateWalletUI(); if (garageOpen) renderGarageModal();
+    showSysToast(`${spec.label} tamir edildi (-${fmtTry(cost)})`);
+  }
+}
+
+const lastSentCondMap = {};
+window.flushVehicleCondition = () => pushConditionSync(true);
+
+window.applyOfflineMiniGameDelta = function(deltaAmount, txType, description) {
+  if (eco.cloudMode) return;
+  eco.balance = Math.max(0, eco.balance + Number(deltaAmount || 0));
+  pushLocalLedger(txType || "MINIGAME_PAYOUT", Number(deltaAmount || 0), description || "Masa oyunu");
+  saveLocalEco();
+  updateWalletUI();
+  showSysToast(description || "Cüzdan güncellendi.");
+};
+
+let rafId = 0;
+let isDisposed = false;
+let worldPaused = false;
+let remotePlayers = [];
+let activeZoneLabel = "zone_meydan";
+
+window.setRemotePlayers = function(list, zoneId) {
+  remotePlayers = Array.isArray(list) ? list.slice(0, 16) : [];
+  if (typeof zoneId === "string" && zoneId) activeZoneLabel = zoneId;
+};
+
+window.setWorldPaused = function(paused) {
+  if (isDisposed) return;
+  const next = Boolean(paused);
+  if (next === worldPaused) return;
+  worldPaused = next;
+  if (worldPaused) {
+    pushConditionSync(true);
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  } else {
+    lastMs = performance.now();
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  }
+};
+
+window.disposeWebGL = function() {
+  if (isDisposed) return;
+  isDisposed = true;
+  worldPaused = true;
+  pushConditionSync(true);
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  clearTimeout(sysToastTimer);
+  window.removeEventListener("resize", resize);
+  detachCameraDragListeners();
+  canvas.removeEventListener("webglcontextlost", onGlContextLost, false);
+  canvas.removeEventListener("webglcontextrestored", onGlContextRestored, false);
+  try {
+    if (!glContextLost && !gl.isContextLost()) {
+      signTexMap.forEach(entry => { if (entry && entry.tex) gl.deleteTexture(entry.tex); });
+      signTexMap.clear();
+      if (asphaltTex) gl.deleteTexture(asphaltTex);
+      if (facadeTex) gl.deleteTexture(facadeTex);
+      if (sidewalkTex) gl.deleteTexture(sidewalkTex);
+      if (MESH_BOX && MESH_BOX.buf) gl.deleteBuffer(MESH_BOX.buf);
+      if (MESH_QUAD && MESH_QUAD.buf) gl.deleteBuffer(MESH_QUAD.buf);
+      if (MESH_CYL && MESH_CYL.buf) gl.deleteBuffer(MESH_CYL.buf);
+      if (MESH_TAPER_CYL && MESH_TAPER_CYL.buf) gl.deleteBuffer(MESH_TAPER_CYL.buf);
+      if (MESH_SPHERE && MESH_SPHERE.buf) gl.deleteBuffer(MESH_SPHERE.buf);
+      if (MESH_PALM_CROWN && MESH_PALM_CROWN.buf) gl.deleteBuffer(MESH_PALM_CROWN.buf);
+      if (prog) gl.deleteProgram(prog);
+    }
+  } catch (e) { /* safe teardown */ }
+};
+
+function pushConditionSync(force = false) {
+  const v = player.vehicle;
+  if (!v) return;
+  const st = getVehState(v.id);
+  const f = Math.round(st.fuel), d = Math.round(st.damage);
+  const prev = lastSentCondMap[v.id];
+  const now = performance.now();
+  const isEdge = f === 0 || d === 100 || (f === 100 && d === 0);
+  if (!force && !isEdge) {
+    if (now - lastCondSyncMs < 6500) return;
+    if (prev && Math.abs(f - prev.f) < 3 && Math.abs(d - prev.d) < 3) return;
+  }
+  lastCondSyncMs = now;
+  lastSentCondMap[v.id] = { f, d };
+  if (eco.cloudMode && hasCloudBridge() && typeof window.AndroidGame.syncVehicleCondition === "function") {
+    window.AndroidGame.syncVehicleCondition(v.id, f, d);
+  } else {
+    saveLocalEco();
+  }
+}
+
+const keys = {};
+const touch = { joyX: 0, joyY: 0, gas: false, brake: false, sprint: false };
+const CAM_LABELS = ["Omuz", "Geniş", "Kuş"];
+let camMode = 0;
+let camYawOffset = 0;
+let camPitchOffset = 0;
+let camDragId = null;
+let camLastX = 0, camLastY = 0;
+let nearestProp = null;
+
+function isBlocked(nx, nz, radius) {
+  if (nx < -58 || nx > 58 || nz < -44 || nz > 48) return true;
+  if (Math.hypot(nx, nz) < 3.35 + radius) return true;
+  // Fuel station building collider
+  if (Math.abs(nx - STATION.x) < STATION.w*0.5 + radius && Math.abs(nz - STATION.z) < STATION.d*0.5 + radius) return true;
+  for (let i=0;i<ALL_PROPS.length;i++) {
+    const p = ALL_PROPS[i];
+    const aligned = Math.abs(Math.cos(p.rotY)) > 0.5;
+    const hx = (aligned ? p.w : p.d) * 0.5;
+    const hz = (aligned ? p.d : p.w) * 0.5;
+    if (Math.abs(nx - p.x) < hx + radius && Math.abs(nz - p.z) < hz + radius) return true;
+  }
+  return false;
+}
+
+function tryToggleVehicle() {
+  if (player.vehicle) {
+    pushConditionSync(true);
+    const v = player.vehicle;
+    const ex = v.x + Math.cos(v.yaw) * 2.1;
+    const ez = v.z - Math.sin(v.yaw) * 2.1;
+    player.x = isBlocked(ex, ez, 0.5) ? v.x : ex;
+    player.z = isBlocked(ex, ez, 0.5) ? v.z + 2.1 : ez;
+    player.yaw = v.yaw;
+    v.speed *= 0.25;
+    player.vehicle = null;
+  } else {
+    let best = null, bd = 3.8;
+    for (const v of VEHICLES) {
+      const d = Math.hypot(v.x - player.x, v.z - player.z);
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (best) {
+      player.vehicle = best;
+      eco.activeVehicleId = best.id;
+    }
+  }
+  updateVehicleUI();
+}
+
+/* ============================================================================
+ * 9. KONTROLLER
+ * ============================================================================ */
+const joyZone = document.getElementById("joystick-zone");
+const joyKnob = document.getElementById("joystick-knob");
+let joyId = null;
+function setJoyFromEvent(e) {
+  const r = joyZone.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const maxR = r.width * 0.36;
+  const len = Math.hypot(dx, dy);
+  if (len > maxR) { dx = dx/len*maxR; dy = dy/len*maxR; }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  touch.joyX = dx / maxR;
+  touch.joyY = dy / maxR;
+}
+joyZone.addEventListener("pointerdown", e => { joyId = e.pointerId; joyZone.setPointerCapture(e.pointerId); setJoyFromEvent(e); });
+joyZone.addEventListener("pointermove", e => { if (e.pointerId === joyId) setJoyFromEvent(e); });
+function resetJoy(e) { if (e.pointerId !== joyId) return; joyId = null; touch.joyX = 0; touch.joyY = 0; joyKnob.style.transform = "translate(0,0)"; }
+joyZone.addEventListener("pointerup", resetJoy);
+joyZone.addEventListener("pointercancel", resetJoy);
+
+const btnJobAct = document.getElementById("btn-job-act");
+const btnJobs = document.getElementById("btn-jobs");
+const btnProp = document.getElementById("btn-prop");
+const btnEnter = document.getElementById("btn-enter");
+const btnSprint = document.getElementById("btn-sprint");
+const btnCam = document.getElementById("btn-cam");
+const btnGas = document.getElementById("btn-gas");
+const btnBrake = document.getElementById("btn-brake");
+const vehCtrls = document.getElementById("vehicle-controls");
+const modeLabel = document.getElementById("mode-label");
+const speedPill = document.getElementById("speed-pill");
+const speedVal = document.getElementById("speed-val");
+const poiToast = document.getElementById("poi-toast");
+
+function cycleCamMode() {
+  camMode = (camMode + 1) % 3;
+  btnCam.textContent = `Kamera: ${CAM_LABELS[camMode]}`;
+  showSysToast(`Kamera modu: ${CAM_LABELS[camMode] === "Kuş" ? "Kuşbakışı" : CAM_LABELS[camMode]}`);
+}
+
+// Free Camera Orbit Drag directly on #gl canvas (isolated from joystick, buttons & modals)
+function onCamPointerDown(e) {
+  if (activeModalPropId || jobPickerOpen || garageOpen) return;
+  if (joyId !== null && e.pointerId === joyId) return;
+  if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
+  if (camDragId !== null) return;
+  camDragId = e.pointerId;
+  camLastX = e.clientX;
+  camLastY = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+}
+function onCamPointerMove(e) {
+  if (e.pointerId !== camDragId) return;
+  const dx = e.clientX - camLastX;
+  const dy = e.clientY - camLastY;
+  camLastX = e.clientX;
+  camLastY = e.clientY;
+  camYawOffset -= dx * 0.0068;
+  camPitchOffset = Math.max(-0.24, Math.min(0.72, camPitchOffset + dy * 0.0052));
+}
+function onCamPointerUp(e) {
+  if (e.pointerId !== camDragId) return;
+  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  camDragId = null;
+}
+function onCamContextMenu(e) { e.preventDefault(); }
+function detachCameraDragListeners() {
+  canvas.removeEventListener("pointerdown", onCamPointerDown);
+  canvas.removeEventListener("pointermove", onCamPointerMove);
+  canvas.removeEventListener("pointerup", onCamPointerUp);
+  canvas.removeEventListener("pointercancel", onCamPointerUp);
+  canvas.removeEventListener("contextmenu", onCamContextMenu);
+}
+canvas.addEventListener("pointerdown", onCamPointerDown);
+canvas.addEventListener("pointermove", onCamPointerMove);
+canvas.addEventListener("pointerup", onCamPointerUp);
+canvas.addEventListener("pointercancel", onCamPointerUp);
+canvas.addEventListener("contextmenu", onCamContextMenu);
+
+btnJobAct.addEventListener("pointerdown", e => { e.preventDefault(); triggerJobStepAction(); });
+btnJobs.addEventListener("pointerdown", e => { e.preventDefault(); openJobPicker(); });
+btnProp.addEventListener("pointerdown", e => { e.preventDefault(); if (nearestProp) openPropModal(nearestProp); });
+btnEnter.addEventListener("pointerdown", e => { e.preventDefault(); tryToggleVehicle(); });
+btnSprint.addEventListener("pointerdown", e => { e.preventDefault(); touch.sprint = !touch.sprint; btnSprint.classList.toggle("active", touch.sprint); });
+btnCam.addEventListener("pointerdown", e => { e.preventDefault(); cycleCamMode(); });
+btnGas.addEventListener("pointerdown", e => { e.preventDefault(); touch.gas = true; btnGas.classList.add("active"); });
+btnGas.addEventListener("pointerup", () => { touch.gas = false; btnGas.classList.remove("active"); });
+btnGas.addEventListener("pointercancel", () => { touch.gas = false; btnGas.classList.remove("active"); });
+btnBrake.addEventListener("pointerdown", e => { e.preventDefault(); touch.brake = true; btnBrake.classList.add("active"); });
+btnBrake.addEventListener("pointerup", () => { touch.brake = false; btnBrake.classList.remove("active"); });
+btnBrake.addEventListener("pointercancel", () => { touch.brake = false; btnBrake.classList.remove("active"); });
+
+const btnStation = document.getElementById("btn-station");
+const btnGarage = document.getElementById("btn-garage");
+const vehBars = document.getElementById("veh-bars");
+
+btnStation.addEventListener("pointerdown", e => { e.preventDefault(); openGarageModal(); });
+btnGarage.addEventListener("pointerdown", e => { e.preventDefault(); openGarageModal(); });
+document.getElementById("gv-close").addEventListener("click", closeGarageModal);
+garageBackdrop.addEventListener("click", e => { if (e.target === garageBackdrop) closeGarageModal(); });
+document.getElementById("gv-call-btn").addEventListener("click", () => { callActiveVehicleHere(); closeGarageModal(); });
+document.getElementById("gv-fuel-btn").addEventListener("click", refuelActiveVehicle);
+document.getElementById("gv-repair-btn").addEventListener("click", repairActiveVehicle);
+
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (e.code === "KeyE") tryToggleVehicle();
+  if (e.code === "KeyC") cycleCamMode();
+  if (e.code === "KeyF" && nearestProp) openPropModal(nearestProp);
+  if (e.code === "KeyJ") jobPickerOpen ? closeJobPicker() : openJobPicker();
+  if (e.code === "KeyV" || e.code === "KeyB") garageOpen ? closeGarageModal() : openGarageModal();
+  if (e.code === "KeyG") triggerJobStepAction();
+  if (e.code === "Escape") window.handleBackPress();
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+function updateVehicleUI() {
+  if (player.vehicle) {
+    vehCtrls.style.display = "flex";
+    speedPill.style.display = "flex";
+    vehBars.style.display = "flex";
+    btnEnter.style.display = "flex";
+    btnEnter.textContent = "Araçtan İn (E)";
+    btnEnter.classList.add("exit-mode");
+    modeLabel.textContent = "• " + player.vehicle.label;
+  } else {
+    vehCtrls.style.display = "none";
+    speedPill.style.display = "none";
+    vehBars.style.display = "none";
+    btnEnter.classList.remove("exit-mode");
+    modeLabel.textContent = "• Yaya";
+  }
+}
+
+/* ============================================================================
+ * 10. SAHNE ÇİZİCİLERİ (6 İşletme + 4 Konut + Yol + Meydan + Bayraklar)
+ * ============================================================================ */
+let tTime = 0;
+function drawWorld() {
+  // Ground & Black Sea Shoreline
+  draw(MESH_BOX, 0, -0.25, 0, 0, 160, 0.5, 130, [0.28, 0.48, 0.30]);
+  draw(MESH_BOX, 0, -0.18, -68, 0, 160, 0.35, 36, [0.06, 0.42, 0.66], null, 1,1, 0.35);
+  draw(MESH_BOX, 0, -0.12, -48, 0, 160, 0.25, 7, [0.85, 0.77, 0.58]);
+
+  // Atatürk Cad. (E-W)
+  draw(MESH_BOX, 0, 0.02, 0, 0, 128, 0.04, 14.0, [1,1,1], asphaltTex, 18, 2);
+  draw(MESH_BOX, 0, 0.14, -8.3, 0, 128, 0.28, 2.8, [1,1,1], sidewalkTex, 32, 1);
+  draw(MESH_BOX, 0, 0.14,  8.3, 0, 128, 0.28, 2.8, [1,1,1], sidewalkTex, 32, 1);
+
+  // Bafra Cad. (N-S)
+  draw(MESH_BOX, 0, 0.025, 0, 0, 12.0, 0.04, 96, [1,1,1], asphaltTex, 2, 14);
+  draw(MESH_BOX, -7.4, 0.14, 24, 0, 2.8, 0.28, 36, [1,1,1], sidewalkTex, 1, 9);
+  draw(MESH_BOX,  7.4, 0.14, 24, 0, 2.8, 0.28, 36, [1,1,1], sidewalkTex, 1, 9);
+  draw(MESH_BOX, -7.4, 0.14, -26, 0, 2.8, 0.28, 34, [1,1,1], sidewalkTex, 1, 9);
+  draw(MESH_BOX,  7.4, 0.14, -26, 0, 2.8, 0.28, 34, [1,1,1], sidewalkTex, 1, 9);
+
+  // Lane markings & Crosswalks
+  for (let x=-54; x<=54; x+=6) {
+    if (Math.abs(x) < 10) continue;
+    draw(MESH_BOX, x, 0.05, 0, 0, 2.8, 0.02, 0.22, [0.95,0.95,0.95], null, 1,1, 0.15);
+  }
+  for (let i=-3; i<=3; i++) {
+    draw(MESH_BOX, -10.5, 0.05, i*1.5, 0, 2.8, 0.02, 0.72, [0.95,0.95,0.95], null, 1,1, 0.1);
+    draw(MESH_BOX,  10.5, 0.05, i*1.5, 0, 2.8, 0.02, 0.72, [0.95,0.95,0.95], null, 1,1, 0.1);
+  }
+
+  // Cumhuriyet Meydanı Fountain (scaled cleanly to the 14m x 12m road junction)
+  draw(MESH_CYL, 0, 0.038, 0, 0, 10.6, 0.05, 10.6, [0.24, 0.28, 0.33]);
+  draw(MESH_CYL, 0, 0.14, 0, 0,  6.5, 0.28,  6.5, [0.88, 0.78, 0.44]);
+  draw(MESH_CYL, 0, 0.20, 0, 0,  6.1, 0.18,  6.1, [0.68, 0.71, 0.75]);
+  draw(MESH_CYL, 0, 0.26, 0, 0,  5.5, 0.16,  5.5, [0.20, 0.58, 0.29]);
+  for (let i=0;i<4;i++) {
+    const a = i * Math.PI * 0.5 + Math.PI * 0.25;
+    draw(MESH_SPHERE, Math.cos(a)*2.25, 0.42, Math.sin(a)*2.25, 0, 0.62, 0.42, 0.62, [0.16, 0.52, 0.24]);
+  }
+  draw(MESH_CYL, 0, 0.52, 0, 0,  3.7, 0.48,  3.7, [0.88, 0.89, 0.91]);
+  draw(MESH_CYL, 0, 0.72, 0, 0,  3.25, 0.18, 3.25, [0.16, 0.70, 0.92], null, 1,1, 0.42);
+  draw(MESH_TAPER_CYL, 0, 1.05, 0, 0, 0.68, 0.66, 0.68, [0.84, 0.86, 0.88]);
+  draw(MESH_CYL, 0, 1.38, 0, 0,  1.25, 0.14,  1.25, [0.90, 0.91, 0.93]);
+  const jetH = 1.05 + Math.sin(tTime * 6) * 0.18;
+  draw(MESH_TAPER_CYL, 0, 1.48 + jetH*0.5, 0, 0, 0.26, jetH, 0.26, [0.86, 0.96, 1.0], null, 1,1, 0.68);
+
+  // Yellow Sidewalk Bollards
+  for (let x=-46; x<=46; x+=4.5) {
+    if (Math.abs(x) < 11) continue;
+    draw(MESH_CYL, x, 0.56, -7.1, 0, 0.20, 0.62, 0.20, [0.96, 0.77, 0.09]);
+    draw(MESH_CYL, x, 0.56,  7.1, 0, 0.20, 0.62, 0.20, [0.96, 0.77, 0.09]);
+  }
+
+  // Modern Single-Arm Street Lamps (no 'T' crossbars)
+  for (let x=-42; x<=42; x+=14) {
+    if (Math.abs(x) < 8) continue;
+    for (const sz of [-9.2, 9.2]) {
+      const dir = sz < 0 ? 1 : -1;
+      // Concrete plinth & collar
+      draw(MESH_CYL, x, 0.42, sz, 0, 0.34, 0.56, 0.34, [0.56, 0.60, 0.65]);
+      // Tapered steel mast
+      draw(MESH_TAPER_CYL, x, 3.05, sz, 0, 0.18, 4.9, 0.18, [0.20, 0.24, 0.30]);
+      // Single angled bracket arm reaching gently over the road
+      draw(MESH_BOX, x, 5.56, sz + dir*0.56, 0, 0.11, 0.10, 1.24, [0.22, 0.26, 0.32], null, 1,1, 0, dir * -0.18, 0);
+      // Sleek LED luminaire housing + warm glowing lens
+      draw(MESH_BOX, x, 5.66, sz + dir*1.12, 0, 0.30, 0.10, 0.56, [0.16, 0.20, 0.25]);
+      draw(MESH_BOX, x, 5.59, sz + dir*1.12, 0, 0.24, 0.05, 0.46, [1.0, 0.94, 0.68], null, 1,1, 0.95);
+    }
+  }
+
+  // Roadside Turkish Banner Poles (replaces floating overhead T-bars)
+  if (QUALITY_CONFIG[qualityTier].showFlags) {
+    const flagCols = qualityTier === "HIGH" ? [-28, -14, 14, 28] : [-14, 14];
+    for (const fx of flagCols) {
+      for (const sz of [-9.4, 9.4]) {
+        const sway = qualityTier === "HIGH" ? Math.sin(tTime * 2.6 + fx + sz) * 0.07 : 0;
+        const dir = sz < 0 ? 1 : -1;
+        draw(MESH_TAPER_CYL, fx, 2.75, sz, 0, 0.11, 5.2, 0.11, [0.76, 0.79, 0.84]);
+        draw(MESH_BOX, fx + sway, 4.55, sz + dir*0.38, 0, 0.04, 1.15, 0.62, [0.85, 0.09, 0.18], null, 1,1, 0.2);
+        draw(MESH_SPHERE, fx + sway, 4.55, sz + dir*0.38, 0, 0.08, 0.24, 0.24, [1, 1, 1], null, 1,1, 0.35);
+      }
+    }
+  }
+
+  // Coastal Black Sea Palm Trees (3 draw calls total per tree using batched arched crown mesh)
+  for (let x=-46; x<=46; x+=12) {
+    draw(MESH_TAPER_CYL, x, 2.45, -43, 0, 0.48, 4.9, 0.48, [0.46, 0.33, 0.21]);
+    draw(MESH_SPHERE, x, 4.92, -43, 0, 0.68, 0.50, 0.68, [0.30, 0.26, 0.16]);
+    draw(MESH_PALM_CROWN, x, 4.92, -43, x * 0.12, 1.0, 1.0, 1.0, [0.16, 0.56, 0.25]);
+  }
+
+  // Draw 6 Businesses (always keep facadeTex active across HIGH / BALANCED / LOW)
+  for (let i=0;i<BUSINESSES.length;i++) {
+    const b = BUSINESSES[i];
+    const wall = hexRGB(b.wall), awn = hexRGB(b.awning);
+    const nx = Math.sin(b.rotY), nz = Math.cos(b.rotY);
+    const front = b.d * 0.5;
+    const baseH = 3.45;
+    const upH = Math.max(3.2, b.h - baseH);
+    const us = Math.max(2, Math.round(b.w / 2.8));
+    const vs = Math.max(1, Math.round(upH / 3.1));
+
+    // Plain plaster ground floor + crisp belt cornice
+    draw(MESH_BOX, b.x, baseH*0.5, b.z, b.rotY, b.w, baseH, b.d, wall);
+    draw(MESH_BOX, b.x, baseH + 0.08, b.z, b.rotY, b.w+0.26, 0.18, b.d+0.26, [0.80,0.82,0.85]);
+    // Upper stories with 1-bay x 1-floor window texture (never sliced or squished)
+    draw(MESH_BOX, b.x, baseH + upH*0.5, b.z, b.rotY, b.w, upH, b.d, wall, facadeTex, us, vs);
+    // Solid roof parapet cap (hides top face of facade box)
+    draw(MESH_BOX, b.x, b.h + 0.26, b.z, b.rotY, b.w+0.38, 0.52, b.d+0.38, [0.74,0.77,0.81]);
+    // Ground floor storefront glass + frame
+    draw(MESH_BOX, b.x + nx*(front+0.04), 1.60, b.z + nz*(front+0.04), b.rotY, b.w-1.0, 3.05, 0.12, [0.72, 0.76, 0.80]);
+    draw(MESH_BOX, b.x + nx*(front+0.08), 1.56, b.z + nz*(front+0.08), b.rotY, b.w-1.45, 2.75, 0.10, [0.13, 0.22, 0.31]);
+    // Awning oriented cleanly outward from front face
+    draw(MESH_BOX, b.x + nx*(front+0.82), 3.18, b.z + nz*(front+0.82), b.rotY, b.w-0.8, 0.14, 1.62, awn, null, 1,1, 0, 0.18, 0);
+    // Dynamic Signboard (pushed clearly off wall to prevent Z-fighting)
+    draw(MESH_BOX, b.x + nx*(front+0.12), 4.18, b.z + nz*(front+0.12), b.rotY, b.w-0.95, 1.54, 0.16, [0.09,0.12,0.16]);
+    draw(MESH_QUAD, b.x + nx*(front+0.25), 4.18, b.z + nz*(front+0.25), b.rotY, b.w-1.15, 1.38, 1, [1,1,1], getSignTex(b), 1,1, 0.32);
+  }
+
+  // Draw 4 Residential Homes with Doors & Glowing Marker Pads (keep facadeTex in LOW too)
+  for (let i=0;i<HOMES.length;i++) {
+    const h = HOMES[i];
+    const wall = hexRGB(h.wall), roof = hexRGB(h.roof), door = hexRGB(h.door);
+    const nx = Math.sin(h.rotY), nz = Math.cos(h.rotY);
+    const front = h.d * 0.5;
+    const st = getPropStatusMeta(h);
+    const pulse = 0.92 + Math.sin(tTime * 3.5 + i) * 0.12;
+    const baseH = 3.0;
+    const upH = Math.max(3.2, h.h - baseH);
+    const us = Math.max(2, Math.round(h.w / 2.9));
+    const vs = Math.max(1, Math.round(upH / 3.1));
+
+    // Plain ground floor + cornice
+    draw(MESH_BOX, h.x, baseH*0.5, h.z, h.rotY, h.w, baseH, h.d, wall);
+    draw(MESH_BOX, h.x, baseH + 0.06, h.z, h.rotY, h.w+0.22, 0.14, h.d+0.22, [0.82,0.84,0.87]);
+    // Upper stories with crisp 1x1 window facade texture
+    draw(MESH_BOX, h.x, baseH + upH*0.5, h.z, h.rotY, h.w, upH, h.d, wall, facadeTex, us, vs);
+    // Pitched-style stepped residential roof
+    draw(MESH_BOX, h.x, h.h + 0.35, h.z, h.rotY, h.w+0.5, 0.7, h.d+0.5, roof);
+    draw(MESH_BOX, h.x, h.h + 0.95, h.z, h.rotY, h.w-1.2, 0.55, h.d-1.2, roof);
+    // Entry door + canopy
+    draw(MESH_BOX, h.x + nx*(front+0.08), 1.32, h.z + nz*(front+0.08), h.rotY, 1.7, 2.58, 0.16, door);
+    draw(MESH_BOX, h.x + nx*(front+0.64), 2.70, h.z + nz*(front+0.64), h.rotY, 2.8, 0.16, 1.2, roof);
+    // Glowing ground door marker ring (status colored!)
+    draw(MESH_CYL, h.x + nx*(front+1.8), 0.16, h.z + nz*(front+1.8), 0, 2.0*pulse, 0.08, 2.0*pulse, hexRGB(st.bg), null, 1,1, 0.72);
+    // Dynamic Signboard (shared single-POI cache, linear sharp filtering)
+    draw(MESH_BOX, h.x + nx*(front+0.12), 3.82, h.z + nz*(front+0.12), h.rotY, h.w-1.15, 1.48, 0.16, [0.09,0.12,0.16]);
+    draw(MESH_QUAD, h.x + nx*(front+0.25), 3.82, h.z + nz*(front+0.25), h.rotY, h.w-1.35, 1.32, 1, [1,1,1], getSignTex(h), 1,1, 0.34);
+  }
+
+  // 55 Akaryakıt & Servis İstasyonu (adjacent to Alaçam Oto Galeri)
+  draw(MESH_BOX, STATION.x, 2.2, STATION.z, 0, STATION.w, 4.4, STATION.d, [0.92, 0.93, 0.95]);
+  draw(MESH_BOX, STATION.x, 4.6, STATION.z + 2.8, 0, 9.6, 0.65, 8.2, [0.91, 0.35, 0.08]); // Canopy
+  draw(MESH_BOX, STATION.x - 3.6, 2.3, STATION.z + 5.8, 0, 0.36, 4.6, 0.36, [0.85, 0.87, 0.9]);
+  draw(MESH_BOX, STATION.x + 3.6, 2.3, STATION.z + 5.8, 0, 0.36, 4.6, 0.36, [0.85, 0.87, 0.9]);
+  draw(MESH_BOX, STATION.x - 1.6, 1.0, STATION.z + 3.6, 0, 0.9, 1.8, 0.7, [0.96, 0.77, 0.09]); // Pump 1
+  draw(MESH_BOX, STATION.x + 1.6, 1.0, STATION.z + 3.6, 0, 0.9, 1.8, 0.7, [0.96, 0.77, 0.09]); // Pump 2
+  const stPulse = 1.0 + Math.sin(tTime * 3.8) * 0.08;
+  draw(MESH_CYL, STATION.padX, 0.14, STATION.padZ, 0, 4.2*stPulse, 0.08, 4.2*stPulse, [0.98, 0.45, 0.09], null, 1,1, 0.65);
+
+  // Active Job Pulsing Ground Ring & Vertical Beacon (pickup=gold, dropoff=emerald, check=cyan)
+  if (activeJob && !activeJob.settled) {
+    const focusId = activeJob.phase === "PICKUP" ? activeJob.pickupId : activeJob.targetId;
+    const focus = propById(focusId);
+    if (focus) {
+      const fp = getFrontPoint(focus);
+      const col = activeJob.phase === "PICKUP" ? [0.96, 0.77, 0.09] : (activeJob.phase === "DROPOFF" ? [0.13, 0.77, 0.37] : [0.22, 0.74, 0.97]);
+      const pRing = 3.1 + Math.sin(tTime * 5.0) * 0.45;
+      const bobY = 3.2 + Math.sin(tTime * 4.0) * 0.45;
+      draw(MESH_CYL, fp.x, 0.12, fp.z, 0, pRing, 0.12, pRing, col, null, 1, 1, 0.85);
+      draw(MESH_CYL, fp.x, 2.2, fp.z, 0, 0.24, 4.4, 0.24, col, null, 1, 1, 0.9);
+      draw(MESH_BOX, fp.x, bobY + 2.2, fp.z, tTime * 2.2, 0.95, 0.95, 0.95, col, null, 1, 1, 0.95, 0.6, 0.6);
+    }
+  }
+}
+
+const PED_PALETTES = [
+  { top: [0.95, 0.75, 0.14], pants: [0.14, 0.22, 0.36], skin: [0.92, 0.74, 0.60], hair: [0.16, 0.12, 0.10] }, // Player (Samsun 55)
+  { top: [0.16, 0.36, 0.58], pants: [0.18, 0.20, 0.24], skin: [0.90, 0.72, 0.58], hair: [0.22, 0.15, 0.10] },
+  { top: [0.62, 0.18, 0.22], pants: [0.15, 0.22, 0.34], skin: [0.94, 0.78, 0.64], hair: [0.12, 0.10, 0.09] },
+  { top: [0.16, 0.52, 0.46], pants: [0.22, 0.24, 0.28], skin: [0.88, 0.70, 0.56], hair: [0.28, 0.18, 0.12] },
+  { top: [0.42, 0.46, 0.30], pants: [0.16, 0.18, 0.22], skin: [0.92, 0.74, 0.60], hair: [0.14, 0.12, 0.11] }
+];
+
+// Semi-realistic proportioned pedestrian (~1.76m tall, rounded head/limbs/shoes)
+function drawCharacter(x, y, z, yaw, phase, palIdx = 0) {
+  const pal = PED_PALETTES[palIdx % PED_PALETTES.length];
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const sw = Math.sin(phase) * 0.46;
+  const swDist = Math.sin(phase) * 0.18;
+  const bob = Math.abs(Math.sin(phase)) * 0.035;
+
+  // Soft contact shadow
+  if (QUALITY_CONFIG[qualityTier].showShadows) {
+    draw(MESH_CYL, x, y + 0.025, z, 0, 0.56, 0.02, 0.46, [0.06, 0.08, 0.11]);
+  }
+  // Shoes
+  draw(MESH_BOX, x - rx*0.12 + fx*(0.05 + swDist), y + 0.06, z - rz*0.12 + fz*(0.05 + swDist), yaw, 0.13, 0.10, 0.24, [0.10, 0.12, 0.15]);
+  draw(MESH_BOX, x + rx*0.12 + fx*(0.05 - swDist), y + 0.06, z + rz*0.12 + fz*(0.05 - swDist), yaw, 0.13, 0.10, 0.24, [0.10, 0.12, 0.15]);
+  // Tapered legs (left / right)
+  draw(MESH_TAPER_CYL, x - rx*0.12 + fx*(swDist*0.5), y + 0.46 + bob*0.3, z - rz*0.12 + fz*(swDist*0.5), yaw, 0.16, 0.72, 0.17, pal.pants, null,1,1,0, -sw*0.85, 0);
+  draw(MESH_TAPER_CYL, x + rx*0.12 - fx*(swDist*0.5), y + 0.46 + bob*0.3, z + rz*0.12 - fz*(swDist*0.5), yaw, 0.16, 0.72, 0.17, pal.pants, null,1,1,0,  sw*0.85, 0);
+  // Pelvis / belt
+  draw(MESH_CYL, x, y + 0.84 + bob, z, yaw, 0.36, 0.14, 0.24, [0.12, 0.15, 0.20]);
+  // Sculpted torso / jacket + subtle chest accent
+  draw(MESH_TAPER_CYL, x, y + 1.16 + bob, z, yaw, 0.46, 0.58, 0.27, pal.top);
+  draw(MESH_BOX, x + fx*0.10, y + 1.18 + bob, z + fz*0.10, yaw, 0.11, 0.38, 0.06, [0.12, 0.18, 0.28]);
+  // Swinging arms & hands (counter-phased against legs)
+  draw(MESH_CYL, x - rx*0.26 - fx*(swDist*0.60), y + 1.14 + bob, z - rz*0.26 - fz*(swDist*0.60), yaw, 0.12, 0.54, 0.12, pal.top, null,1,1,0,  sw*0.95, 0);
+  draw(MESH_CYL, x + rx*0.26 + fx*(swDist*0.60), y + 1.14 + bob, z + rz*0.26 + fz*(swDist*0.60), yaw, 0.12, 0.54, 0.12, pal.top, null,1,1,0, -sw*0.95, 0);
+  draw(MESH_SPHERE, x - rx*0.26 - fx*(swDist*1.02), y + 0.86 + bob, z - rz*0.26 - fz*(swDist*1.02), yaw, 0.09, 0.09, 0.09, pal.skin);
+  draw(MESH_SPHERE, x + rx*0.26 + fx*(swDist*1.02), y + 0.86 + bob, z + rz*0.26 + fz*(swDist*1.02), yaw, 0.09, 0.09, 0.09, pal.skin);
+  // Rounded head + fitted hair cap
+  draw(MESH_SPHERE, x, y + 1.63 + bob, z, yaw, 0.26, 0.29, 0.27, pal.skin);
+  draw(MESH_SPHERE, x - fx*0.02, y + 1.71 + bob, z - fz*0.02, yaw, 0.27, 0.18, 0.28, pal.hair);
+}
+
+function drawCar(v) {
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  const bodyCol = hexRGB(v.color || "#E11D48");
+  const isVan = v.id === "van", isHatch = v.id === "hatchback";
+  const bodyL = isVan ? 4.75 : (isHatch ? 3.55 : 4.15);
+  const bodyH = isVan ? 1.55 : 0.72;
+  if (QUALITY_CONFIG[qualityTier].showShadows) {
+    draw(MESH_BOX, v.x, 0.04, v.z, v.yaw, 2.1, 0.02, bodyL + 0.2, [0.08,0.1,0.12]);
+  }
+  draw(MESH_BOX, v.x, isVan ? 1.05 : 0.72, v.z, v.yaw, 1.88, bodyH, bodyL, bodyCol);
+  if (isVan) {
+    draw(MESH_BOX, v.x + fx*1.5, 1.38, v.z + fz*1.5, v.yaw, 1.72, 0.68, 1.0, [0.16, 0.24, 0.32]);
+    draw(MESH_BOX, v.x, 1.02, v.z, v.yaw, 1.92, 0.14, bodyL - 0.1, [0.96, 0.77, 0.09]);
+  } else {
+    draw(MESH_BOX, v.x - fx*0.18, 1.32, v.z - fz*0.18, v.yaw, 1.56, 0.56, isHatch ? 1.85 : 2.15, [0.16, 0.24, 0.32]);
+    draw(MESH_BOX, v.x - fx*0.18, 1.62, v.z - fz*0.18, v.yaw, 1.50, 0.09, isHatch ? 1.72 : 2.02, bodyCol);
+  }
+  const fOff = bodyL * 0.5 + 0.02;
+  draw(MESH_BOX, v.x + fx*fOff - fz*0.62, 0.72, v.z + fz*fOff + fx*0.62, v.yaw, 0.38, 0.18, 0.08, [1,0.96,0.72], null,1,1, 0.9);
+  draw(MESH_BOX, v.x + fx*fOff + fz*0.62, 0.72, v.z + fz*fOff - fx*0.62, v.yaw, 0.38, 0.18, 0.08, [1,0.96,0.72], null,1,1, 0.9);
+  draw(MESH_BOX, v.x - fx*fOff - fz*0.62, 0.74, v.z - fz*fOff + fx*0.62, v.yaw, 0.42, 0.16, 0.08, [1,0.15,0.22], null,1,1, 0.8);
+  draw(MESH_BOX, v.x - fx*fOff + fz*0.62, 0.74, v.z - fz*fOff - fx*0.62, v.yaw, 0.42, 0.16, 0.08, [1,0.15,0.22], null,1,1, 0.8);
+  const wzOff = isVan ? 1.55 : (isHatch ? 1.08 : 1.25);
+  const offs = [[-0.92,wzOff],[0.92,wzOff],[-0.92,-wzOff],[0.92,-wzOff]];
+  for (const [ox,oz] of offs) {
+    const wx = v.x + fx*oz + fz*ox, wz = v.z + fz*oz - fx*ox;
+    draw(MESH_CYL, wx, 0.36, wz, v.yaw, 0.68, 0.30, 0.68, [0.1,0.11,0.13], null,1,1,0, 0, Math.PI*0.5);
+  }
+}
+
+function drawBike(v) {
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  const bodyCol = hexRGB(v.color || "#2DD4BF");
+  const isTour = v.id === "touring";
+  draw(MESH_BOX, v.x, 0.04, v.z, v.yaw, 0.85, 0.02, 2.35, [0.08,0.1,0.12]);
+  draw(MESH_BOX, v.x, 0.66, v.z, v.yaw, isTour ? 0.62 : 0.52, isTour ? 0.60 : 0.52, isTour ? 2.15 : 1.90, bodyCol, null,1,1,0, 0, v.lean);
+  if (isTour) {
+    draw(MESH_BOX, v.x + fx*0.62, 1.18, v.z + fz*0.62, v.yaw, 0.56, 0.38, 0.14, [0.16, 0.24, 0.32], null,1,1, 0.25);
+  }
+  draw(MESH_BOX, v.x + fx*0.68, 1.04, v.z + fz*0.68, v.yaw, 0.78, 0.10, 0.12, [0.15,0.17,0.20]);
+  draw(MESH_BOX, v.x + fx*0.98, 0.82, v.z + fz*0.98, v.yaw, 0.22, 0.18, 0.08, [1,0.96,0.72], null,1,1, 0.9);
+  draw(MESH_CYL, v.x + fx*0.78, 0.34, v.z + fz*0.78, v.yaw, 0.60, 0.18, 0.60, [0.1,0.11,0.13], null,1,1,0, 0, Math.PI*0.5);
+  draw(MESH_CYL, v.x - fx*0.78, 0.34, v.z - fz*0.78, v.yaw, 0.60, 0.18, 0.60, [0.1,0.11,0.13], null,1,1,0, 0, Math.PI*0.5);
+  if (player.vehicle === v) {
+    drawCharacter(v.x - fx*0.18, 0.45, v.z - fz*0.18, v.yaw, 0);
+  }
+}
+
+/* ============================================================================
+ * 11. ADAPTİF KALİTE (qualityTier), TRAFİK HAVUZU & ANA DÖNGÜ
+ * ============================================================================ */
+const QUALITY_CONFIG = {
+  HIGH:     { label: "YÜKSEK",  dprCap: 1.5,  fogStart: 46.0, fogEnd: 132.0, trafficCount: 4, pedCount: 5, showFlags: true,  showShadows: true  },
+  BALANCED: { label: "DENGELİ", dprCap: 1.15, fogStart: 40.0, fogEnd: 112.0, trafficCount: 2, pedCount: 3, showFlags: true,  showShadows: true  },
+  LOW:      { label: "DÜŞÜK",   dprCap: 0.9,  fogStart: 34.0, fogEnd: 94.0,  trafficCount: 0, pedCount: 2, showFlags: false, showShadows: false }
+};
+let qualityTier = "";
+let qualityAutoLock = false;
+let lowFpsStreak = 0;
+let highFpsStreak = 0;
+let lastTierChangeMs = 0;
+const qualityEl = document.getElementById("quality-val");
+
+function applyQualityTier(nextTier, manual = false) {
+  if (!QUALITY_CONFIG[nextTier]) return;
+  if (manual) qualityAutoLock = true;
+  if (qualityTier === nextTier && !manual) return;
+  qualityTier = nextTier;
+  const cfg = QUALITY_CONFIG[nextTier];
+  if (qualityEl) {
+    qualityEl.textContent = cfg.label;
+    qualityEl.style.color = nextTier === "HIGH" ? "#4ade80" : (nextTier === "BALANCED" ? "#f5c518" : "#fb923c");
+  }
+  gl.uniform1f(loc.uFogStart, cfg.fogStart);
+  gl.uniform1f(loc.uFogEnd, cfg.fogEnd);
+  resize();
+  // signTexMap canvas signboard cache is intentionally preserved across tier changes
+  if (manual) showSysToast(`Grafik kalitesi: ${cfg.label} (tabelalar önbellekte korundu)`);
+}
+
+document.getElementById("quality-pill").addEventListener("click", () => {
+  const order = ["HIGH", "BALANCED", "LOW"];
+  const next = order[(order.indexOf(qualityTier) + 1) % order.length];
+  applyQualityTier(next, true);
+});
+
+// Lightweight pooled ambient traffic & sidewalk pedestrians scaled by qualityTier
+const AMBIENT_CARS = [
+  { id: "amb_1", x: -46, z:  3.6, dir:  1, spd: 8.5, yaw:  Math.PI/2, color: "#E2E8F0" },
+  { id: "amb_2", x:  44, z: -3.6, dir: -1, spd: 7.8, yaw: -Math.PI/2, color: "#38BDF8" },
+  { id: "amb_3", x: -20, z:  3.6, dir:  1, spd: 6.9, yaw:  Math.PI/2, color: "#F59E0B" },
+  { id: "amb_4", x:  18, z: -3.6, dir: -1, spd: 9.2, yaw: -Math.PI/2, color: "#64748B" }
+];
+const AMBIENT_PEDS = [
+  { x: -30, z: -8.3, dir:  1, spd: 1.4, phase: 0.2 },
+  { x:  14, z: -8.3, dir: -1, spd: 1.6, phase: 1.4 },
+  { x:  32, z:  8.3, dir: -1, spd: 1.3, phase: 2.1 },
+  { x: -16, z:  8.3, dir:  1, spd: 1.5, phase: 3.0 },
+  { x:  -5, z: -8.3, dir:  1, spd: 1.2, phase: 4.1 },
+  { x:   5, z:  8.3, dir: -1, spd: 1.4, phase: 5.0 }
+];
+
+let camX=2.2, camY=5.9, camZ=20.1;
+let lastMs = performance.now(), fpsAcc=0, fpsFrames=0;
+const fpsEl = document.getElementById("fps");
+
+if (!hasCloudBridge()) {
+  eco.cloudMode = false;
+  loadLocalEco();
+  processLocalWeeklyRent(false);
+} else {
+  eco.cloudMode = true;
+}
+syncVehicleObjectsFromEco();
+updateWalletUI();
+applyQualityTier("BALANCED", false);
+
+function resize() {
+  const cap = QUALITY_CONFIG[qualityTier].dprCap;
+  const dpr = Math.min(window.devicePixelRatio || 1, cap);
+  canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function tick(now) {
+  if (worldPaused || isDisposed || glContextLost) { rafId = 0; return; }
+  rafId = requestAnimationFrame(tick);
+  const dt = Math.min((now - lastMs) / 1000, 0.05);
+  lastMs = now; tTime += dt;
+
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc >= 0.5) {
+    const f = Math.round(fpsFrames / fpsAcc);
+    fpsEl.textContent = f;
+    fpsEl.style.color = f >= 48 ? "#4ade80" : (f >= 30 ? "#f5c518" : "#f87171");
+    fpsAcc = 0; fpsFrames = 0;
+
+    // Automatic FPS / thermal adaptive qualityTier switching with startup warmup & hysteresis
+    if (!qualityAutoLock && tTime > 4.0 && now - lastTierChangeMs > 3200) {
+      if (f < 20) {
+        lowFpsStreak++; highFpsStreak = 0;
+        if (lowFpsStreak >= 5) {
+          lowFpsStreak = 0; lastTierChangeMs = now;
+          if (qualityTier === "HIGH") applyQualityTier("BALANCED", false);
+          else if (qualityTier === "BALANCED") applyQualityTier("LOW", false);
+        }
+      } else if (f >= 46) {
+        highFpsStreak++; lowFpsStreak = 0;
+        if (highFpsStreak >= 6) {
+          highFpsStreak = 0; lastTierChangeMs = now;
+          if (qualityTier === "LOW") applyQualityTier("BALANCED", false);
+          else if (qualityTier === "BALANCED") applyQualityTier("HIGH", false);
+        }
+      } else {
+        lowFpsStreak = Math.max(0, lowFpsStreak - 1);
+      }
+    }
+  }
+
+  let ix = touch.joyX, iy = touch.joyY;
+  if (keys.KeyA || keys.ArrowLeft)  ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (keys.KeyW || keys.ArrowUp)    iy -= 1;
+  if (keys.KeyS || keys.ArrowDown)  iy += 1;
+  const iLen = Math.hypot(ix, iy);
+  if (iLen > 1) { ix /= iLen; iy /= iLen; }
+  const sprint = touch.sprint || keys.ShiftLeft || keys.ShiftRight;
+
+  if (!activeModalPropId && !jobPickerOpen && !garageOpen) {
+    if (player.vehicle) {
+      const v = player.vehicle;
+      const st = getVehState(v.id);
+      const spec = vSpecById(v.id);
+      const throttle = (touch.gas || keys.KeyW || keys.ArrowUp ? 1 : 0) - (touch.brake || keys.KeyS || keys.ArrowDown || keys.Space ? 1 : 0) + (Math.abs(touch.joyY) > 0.25 && !touch.gas && !touch.brake ? -touch.joyY : 0);
+      const steer = -ix;
+      const fuelCapFactor = st.fuel <= 0 ? 0.14 : 1.0;
+      const dmgCapFactor = st.damage >= 100 ? 0.22 : (st.damage >= 75 ? 0.72 : 1.0);
+      const effMax = v.maxSpd * (sprint ? 1.15 : 1) * Math.min(fuelCapFactor, dmgCapFactor);
+
+      if (Math.abs(throttle) > 0.05) v.speed += Math.max(-1, Math.min(1, throttle)) * v.accel * dt;
+      else v.speed *= Math.pow(0.28, dt);
+      v.speed = Math.max(-effMax * 0.4, Math.min(effMax, v.speed));
+      const speedFactor = Math.min(Math.abs(v.speed) / 4, 1) * (v.speed >= 0 ? 1 : -1);
+      v.yaw += steer * v.turn * speedFactor * dt;
+      if (v.kind === "BIKE") v.lean = -steer * 0.22 * Math.abs(speedFactor);
+
+      // Real fuel drain while moving
+      const moveAmt = Math.abs(v.speed);
+      if (moveAmt > 0.6 && st.fuel > 0) {
+        st.fuel = Math.max(0, st.fuel - (moveAmt * dt * (1.25 / (spec.cap / 75))));
+        if (st.fuel <= 0) showSysToast("Yakıt bitti! Benzinlikten doldur.");
+      }
+
+      const nx = v.x + Math.sin(v.yaw) * v.speed * dt;
+      const nz = v.z + Math.cos(v.yaw) * v.speed * dt;
+      const rad = v.kind === "CAR" ? 1.5 : 0.75;
+      let hit = false;
+      if (!isBlocked(nx, v.z, rad)) v.x = nx; else { hit = true; v.speed *= -0.25; }
+      if (!isBlocked(v.x, nz, rad)) v.z = nz; else { hit = true; v.speed *= -0.25; }
+      if (hit && moveAmt > 4.2) {
+        st.damage = Math.min(100, st.damage + Math.round(moveAmt * 0.65));
+        if (st.damage >= 100) showSysToast("Araç ağır hasarlı! Serviste tamir et.");
+        pushConditionSync(false);
+      } else if (moveAmt > 1.0) {
+        pushConditionSync(false);
+      }
+
+      player.x = v.x; player.z = v.z; player.yaw = v.yaw;
+      speedVal.textContent = Math.round(Math.abs(v.speed) * 3.6);
+      const fPct = Math.round(st.fuel), cPct = Math.max(0, 100 - Math.round(st.damage));
+      const fEl = document.getElementById("bar-fuel"), cEl = document.getElementById("bar-cond");
+      fEl.style.width = fPct + "%"; fEl.style.background = fPct > 35 ? "#4ade80" : (fPct > 15 ? "#f5c518" : "#f87171");
+      cEl.style.width = cPct + "%"; cEl.style.background = cPct > 50 ? "#38bdf8" : (cPct > 25 ? "#f5c518" : "#f87171");
+      document.getElementById("txt-fuel").textContent = fPct;
+      document.getElementById("txt-cond").textContent = cPct;
+    } else {
+      const spd = sprint ? 9.5 : 5.2;
+      if (iLen > 0.08) {
+        // Camera-relative on-foot movement so orbiting never scrambles joystick direction
+        const moveYaw = Math.PI + camYawOffset;
+        const fwdX = Math.sin(moveYaw), fwdZ = Math.cos(moveYaw);
+        const rgtX = -fwdZ, rgtZ = fwdX;
+        const dirX = rgtX * ix - fwdX * iy;
+        const dirZ = rgtZ * ix - fwdZ * iy;
+        const mx = dirX * spd * dt, mz = dirZ * spd * dt;
+        if (!isBlocked(player.x + mx, player.z, 0.45)) player.x += mx;
+        if (!isBlocked(player.x, player.z + mz, 0.45)) player.z += mz;
+        player.yaw = Math.atan2(dirX, dirZ);
+        player.walkPhase += dt * (sprint ? 15 : 9.5);
+      } else {
+        player.walkPhase = 0;
+      }
+      let nearV = null, bd = 3.8;
+      for (const v of VEHICLES) {
+        const d = Math.hypot(v.x - player.x, v.z - player.z);
+        if (d < bd) { bd = d; nearV = v; }
+      }
+      if (nearV) {
+        btnEnter.style.display = "flex";
+        btnEnter.textContent = `Bin: ${nearV.label} (E)`;
+      } else {
+        btnEnter.style.display = "none";
+      }
+    }
+  }
+
+  // Nearest business or home for Mülk Kartı proximity trigger
+  let bestP = null, nbd = 12.2;
+  for (let i=0;i<ALL_PROPS.length;i++) {
+    const p = ALL_PROPS[i];
+    const d = Math.hypot(p.x - player.x, p.z - player.z);
+    if (d < nbd) { nbd = d; bestP = p; }
+  }
+  nearestProp = bestP;
+  if (nearestProp && !activeModalPropId && !jobPickerOpen) {
+    const st = getPropStatusMeta(nearestProp);
+    poiToast.style.display = "block";
+    poiToast.textContent = `${nearestProp.name} • ${st.label} • ${fmtTry(nearestProp.salePrice)}`;
+    btnProp.style.display = "flex";
+    btnProp.textContent = nearestProp.type === "HOME" ? "Konut Kartı (F)" : "Mülk Kartı (F)";
+  } else {
+    poiToast.style.display = "none";
+    btnProp.style.display = "none";
+  }
+
+  // Active Job timer, compass arrow, distance & proximity action button
+  if (activeJob && !activeJob.settled) {
+    activeJob.remainingSec -= dt;
+    if (activeJob.remainingSec <= 0) {
+      settleJobPenalty(activeJob, "süre aşımı");
+      btnJobAct.style.display = "none";
+    } else {
+      const focusId = activeJob.phase === "PICKUP" ? activeJob.pickupId : activeJob.targetId;
+      const focus = propById(focusId);
+      if (focus) {
+        const fp = getFrontPoint(focus);
+        const dx = fp.x - player.x, dz = fp.z - player.z;
+        const distM = Math.round(Math.hypot(dx, dz));
+        const targetAng = Math.atan2(dx, -dz);
+        document.getElementById("job-arrow").style.transform = `rotate(${(targetAng * 180 / Math.PI).toFixed(1)}deg)`;
+        document.getElementById("job-hud-name").textContent = focus.name;
+        document.getElementById("job-hud-dist").textContent = distM + "m";
+        const sec = Math.max(0, Math.ceil(activeJob.remainingSec));
+        const tEl = document.getElementById("job-hud-time");
+        tEl.textContent = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;
+        tEl.className = sec <= 15 ? "low" : "";
+
+        if (distM <= 6 && !activeModalPropId && !jobPickerOpen) {
+          btnJobAct.style.display = "flex";
+          btnJobAct.textContent = activeJob.phase === "PICKUP" ? "Paketi Al (G)" : (activeJob.phase === "CHECK" ? "Kontrolü Bitir (G)" : "Teslim Et (G)");
+        } else {
+          btnJobAct.style.display = "none";
+        }
+      }
+    }
+  } else {
+    btnJobAct.style.display = "none";
+  }
+
+  // Higher, pulled-back Spherical Orbit Chase Camera (Omuz / Geniş / Kuşbakışı)
+  let dist, basePitch, lookY;
+  if (player.vehicle) {
+    if (camMode === 0)      { dist = 13.8; basePitch = 0.40; lookY = 1.3; }
+    else if (camMode === 1) { dist = 22.0; basePitch = 0.52; lookY = 1.2; }
+    else                    { dist = 31.0; basePitch = 1.02; lookY = 0.8; }
+  } else {
+    if (camMode === 0)      { dist = 9.6;  basePitch = 0.44; lookY = 1.6; }
+    else if (camMode === 1) { dist = 17.5; basePitch = 0.56; lookY = 1.4; }
+    else                    { dist = 26.0; basePitch = 1.06; lookY = 0.8; }
+  }
+  const baseYaw = player.vehicle ? player.yaw : Math.PI;
+  const orbitYaw = baseYaw + camYawOffset;
+  const effPitch = Math.max(0.18, Math.min(1.28, basePitch + camPitchOffset));
+  const horizDist = dist * Math.cos(effPitch);
+  const tCamX = player.x - Math.sin(orbitYaw) * horizDist;
+  const tCamZ = player.z - Math.cos(orbitYaw) * horizDist;
+  let tCamY = Math.max(2.2, lookY + dist * Math.sin(effPitch));
+  // Never dip inside or underneath the central fountain basin/jet
+  if (Math.hypot(tCamX, tCamZ) < 3.8) tCamY = Math.max(tCamY, 4.8);
+  const smooth = camDragId !== null ? 1 - Math.pow(0.0005, dt) : 1 - Math.pow(0.006, dt);
+  camX += (tCamX - camX) * smooth;
+  camY += (tCamY - camY) * smooth;
+  camZ += (tCamZ - camZ) * smooth;
+
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  M.persp(projM, 56 * Math.PI/180, canvas.width / canvas.height, 0.3, 170);
+  M.lookAt(viewM, camX, camY, camZ, player.x, lookY, player.z, 0,1,0);
+  gl.uniformMatrix4fv(loc.uProj, false, projM);
+  gl.uniformMatrix4fv(loc.uView, false, viewM);
+
+  // Update pooled ambient traffic & pedestrians scaled by qualityTier
+  const qCfg = QUALITY_CONFIG[qualityTier];
+  for (let i = 0; i < qCfg.trafficCount; i++) {
+    const c = AMBIENT_CARS[i];
+    c.x += c.dir * c.spd * dt;
+    if (c.x > 54) c.x = -54;
+    if (c.x < -54) c.x = 54;
+    if (Math.hypot(c.x, c.z) < 7.5) c.x += c.dir * 2.5 * dt;
+  }
+  for (let i = 0; i < qCfg.pedCount; i++) {
+    const pd = AMBIENT_PEDS[i];
+    pd.x += pd.dir * pd.spd * dt;
+    pd.phase += dt * 7.5;
+    if (pd.x > 46) { pd.x = 46; pd.dir = -1; }
+    if (pd.x < -46) { pd.x = -46; pd.dir = 1; }
+  }
+
+  drawWorld();
+  for (let i = 0; i < qCfg.trafficCount; i++) drawCar(AMBIENT_CARS[i]);
+  for (let i = 0; i < qCfg.pedCount; i++) {
+    const pd = AMBIENT_PEDS[i];
+    drawCharacter(pd.x, 0.28, pd.z, pd.dir > 0 ? Math.PI/2 : -Math.PI/2, pd.phase, (i % 4) + 1);
+  }
+  // Draw AOI/zone-filtered remote players
+  for (let i = 0; i < remotePlayers.length; i++) {
+    const rp = remotePlayers[i];
+    if (rp.roomId) continue; // Seated in a cafe mini-game room
+    const rx = ((rp.x - 600) / 10.5);
+    const rz = ((rp.y - 460) / 10.5);
+    const ryaw = (rp.headingDeg || 0) * Math.PI / 180;
+    if (rp.vehicleType === "COURIER_BIKE") {
+      drawBike({ id: "courier_bike", x: rx, z: rz, yaw: ryaw, lean: 0, color: "#38BDF8" });
+    } else {
+      drawCar({ id: "remote", x: rx, z: rz, yaw: ryaw, color: "#A855F7" });
+    }
+  }
+  VEHICLES.forEach(v => v.kind === "BIKE" ? drawBike(v) : drawCar(v));
+  if (!player.vehicle) drawCharacter(player.x, 0, player.z, player.yaw, player.walkPhase);
+
+  // Gas station & repair pad proximity button
+  const dSt = Math.hypot(STATION.padX - player.x, STATION.padZ - player.z);
+  btnStation.style.display = (dSt <= 5.5 && !activeModalPropId && !jobPickerOpen && !garageOpen) ? "flex" : "none";
+}
+rafId = requestAnimationFrame(tick);
+</script>
+</body>
+</html>

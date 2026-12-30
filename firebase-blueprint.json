@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player wallet, owned/rented properties, progress, and selected vehicle.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "walletBalance": { "type": "integer" },
+        "balance": { "type": "integer", "description": "Alias synchronized with walletBalance." },
+        "ownedProperties": { "type": "array", "description": "Bounded list of owned property IDs." },
+        "rentedProperties": { "type": "array", "description": "Bounded list of rented property IDs." },
+        "lastRentTick": { "type": "string", "format": "date-time" },
+        "lastShiftTick": { "type": "string", "format": "date-time", "description": "Timestamp of last business shift/commission income claim." },
+        "ownedVehicles": { "type": "array", "description": "List of owned vehicle IDs from gallery catalog." },
+        "activeVehicleId": { "type": "string", "enum": ["sedan_red", "courier_bike", "hatchback", "van", "touring"] },
+        "vehicleStates": { "type": "object", "description": "Per-vehicle fuel % and damage % state map." },
+        "deliveriesCompleted": { "type": "integer" },
+        "totalEarned": { "type": "integer" },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["SEDAN_RED", "TAXI_YELLOW", "VAN_WHITE", "COURIER_BIKE"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "walletBalance", "deliveriesCompleted", "totalEarned", "vehicleType", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Buyable or rentable Alaçam Merkez business or residential home.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "category": { "type": "string" },
+        "propertyType": { "type": "string", "enum": ["BUSINESS", "HOME"] },
+        "street": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "salePrice": { "type": "integer" },
+        "weeklyRent": { "type": "integer" },
+        "version": { "type": "integer" },
+        "nameVersion": { "type": "integer", "description": "Synchronized signboard version incremented with version on admin edits." },
+        "isForSale": { "type": "boolean", "description": "Controls whether non-owners can buy this property." },
+        "isForRent": { "type": "boolean", "description": "Controls whether vacant property can be rented." },
+        "themeBgHex": { "type": "string" },
+        "themeFgHex": { "type": "string" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "category", "propertyType", "street", "ownerId", "ownerName", "tenantId", "tenantName", "salePrice", "weeklyRent", "version", "themeBgHex", "themeFgHex", "active", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Append-only economy transaction log per player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deltaAmount": { "type": "integer" },
+        "txType": {
+          "type": "string",
+          "enum": ["SIGNUP_BONUS", "DELIVERY", "RENT", "RENT_INCOME", "BUY_PROPERTY", "RELEASE_PROPERTY", "MINIGAME_WIN", "MINIGAME_FEE", "MINIGAME_BUYIN", "MINIGAME_PAYOUT", "JOB_REWARD", "JOB_PENALTY", "BUSINESS_INCOME", "VEHICLE_PURCHASE", "VEHICLE_FUEL", "VEHICLE_REPAIR"]
+        },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deltaAmount", "txType", "description", "createdAt"]
+    },
+    "PlayerPosition": {
+      "title": "PlayerPosition",
+      "description": "Public non-PII live position of an active player in Alaçam Merkez.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "headingDeg": { "type": "number" },
+        "vehicleType": {
+          "type": "string",
+          "enum": ["SEDAN_RED", "TAXI_YELLOW", "VAN_WHITE", "COURIER_BIKE"]
+        },
+        "zoneId": {
+          "type": "string",
+          "enum": ["zone_meydan", "zone_sahil", "zone_bafra", "zone_bati"],
+          "description": "Active map shard/zone for AOI presence subscriptions (500 CCU readiness)."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Optional active cafe mini-game room ID when seated at a multiplayer table."
+        },
+        "publicVisible": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "posX", "posY", "headingDeg", "vehicleType", "publicVisible", "updatedAt"]
+    },
+    "BusinessPoi": {
+      "title": "BusinessPoi",
+      "description": "Dynamic Alaçam storefront POI supporting live signboard updates without APK rebuild.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "category": { "type": "string" },
+        "street": { "type": "string" },
+        "nameVersion": { "type": "integer" },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "themeBgHex": { "type": "string" },
+        "themeFgHex": { "type": "string" },
+        "weeklyRent": { "type": "integer" },
+        "buyPrice": { "type": "integer" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "interiorGame": { "type": "string" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "category", "street", "nameVersion", "posX", "posY", "themeBgHex", "themeFgHex", "weeklyRent", "buyPrice", "ownerId", "ownerName", "interiorGame", "active", "updatedAt"]
+    },
+    "BusinessNameHistory": {
+      "title": "BusinessNameHistory",
+      "description": "Append-only audit trail for signboard renames.",
+      "type": "object",
+      "properties": {
+        "poiId": { "type": "string" },
+        "oldName": { "type": "string" },
+        "newName": { "type": "string" },
+        "newVersion": { "type": "integer" },
+        "changedByUid": { "type": "string" },
+        "changedByName": { "type": "string" },
+        "reason": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["poiId", "oldName", "newName", "newVersion", "changedByUid", "changedByName", "reason", "active", "createdAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Isolated mini-game room (Okey, 101, Batak, Billiards).",
+      "type": "object",
+      "properties": {
+        "gameType": { "type": "string", "enum": ["OKEY", "OKEY_101", "BATAK", "BILLIARDS"] },
+        "poiId": { "type": "string" },
+        "roomTitle": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string" },
+        "buyIn": { "type": "integer" },
+        "maxSeats": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "array" },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "FINISHED"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gameType", "poiId", "roomTitle", "hostUid", "hostName", "buyIn", "maxSeats", "memberUids", "memberNames", "status", "active", "createdAt", "updatedAt"]
+    },
+    "FraudAlert": {
+      "title": "FraudAlert",
+      "description": "Server-generated audit alert logged when submitMiniGameResult detects tampering, cap breach, or replay attempts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "matchId": { "type": "string" },
+        "gameType": { "type": "string" },
+        "buyIn": { "type": "integer" },
+        "payout": { "type": "integer" },
+        "clientNonce": { "type": "string" },
+        "reason": { "type": "string" },
+        "severity": { "type": "string", "enum": ["MEDIUM", "HIGH"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "matchId", "gameType", "buyIn", "payout", "reason", "severity", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-player private game profile, wallet balance, owned/rented property IDs, and lastRentTick."
+    },
+    "/users/{userId}/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Append-only economy ledger entries for the player (MINIGAME_PAYOUT written server-side only)."
+    },
+    "/users/{userId}/dailyStats/{dateId}": {
+      "schema": { "type": "object" },
+      "description": "Server-only daily mini-game payout cap counters."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Buyable/rentable Alaçam Merkez businesses and residential homes with versioned signboard state."
+    },
+    "/playerPositions/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerPosition" },
+      "description": "Public real-time player coordinates on the Alaçam Merkez map."
+    },
+    "/businesses/{poiId}": {
+      "schema": { "$ref": "#/entities/BusinessPoi" },
+      "description": "Alaçam shops with dynamic signboards and ownership state."
+    },
+    "/businessNameHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/BusinessNameHistory" },
+      "description": "Audit log of dynamic signboard changes."
+    },
+    "/gameRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Isolated multiplayer rooms for Okey, 101, Batak, and Billiards."
+    },
+    "/fraudAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/FraudAlert" },
+      "description": "Server-written anti-fraud alerts readable only by verified admins."
+    }
+  }
+}

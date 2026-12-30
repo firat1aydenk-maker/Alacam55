@@ -1,0 +1,386 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'merhabah5555@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidVehicle(v) {
+      return v is string && v in ['SEDAN_RED', 'TAXI_YELLOW', 'VAN_WHITE', 'COURIER_BIKE'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.walletBalance is int && data.walletBalance >= 0 && data.walletBalance <= 10000000 &&
+             (!('balance' in data) || (data.balance is int && data.balance >= 0 && data.balance <= 10000000)) &&
+             (!('ownedProperties' in data) || (data.ownedProperties is list && data.ownedProperties.size() <= 30 && (data.ownedProperties.size() == 0 || data.ownedProperties[0] is string))) &&
+             (!('rentedProperties' in data) || (data.rentedProperties is list && data.rentedProperties.size() <= 30 && (data.rentedProperties.size() == 0 || data.rentedProperties[0] is string))) &&
+             (!('lastRentTick' in data) || (data.lastRentTick is timestamp && data.lastRentTick <= request.time)) &&
+             (!('lastShiftTick' in data) || (data.lastShiftTick is timestamp && data.lastShiftTick <= request.time)) &&
+             (!('ownedVehicles' in data) || (data.ownedVehicles is list && data.ownedVehicles.size() <= 12 && (data.ownedVehicles.size() == 0 || data.ownedVehicles[0] is string))) &&
+             (!('activeVehicleId' in data) || (data.activeVehicleId is string && data.activeVehicleId in ['sedan_red', 'courier_bike', 'hatchback', 'van', 'touring'])) &&
+             (!('vehicleStates' in data) || (data.vehicleStates is map && data.vehicleStates.size() <= 12)) &&
+             data.deliveriesCompleted is int && data.deliveriesCompleted >= 0 && data.deliveriesCompleted <= 100000 &&
+             data.totalEarned is int && data.totalEarned >= 0 && data.totalEarned <= 50000000 &&
+             isValidVehicle(data.vehicleType);
+    }
+
+    function isValidProperty(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 36 &&
+             data.propertyType is string && data.propertyType in ['BUSINESS', 'HOME'] &&
+             data.street is string && data.street.size() >= 1 && data.street.size() <= 48 &&
+             data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() <= 48 &&
+             data.tenantId is string && data.tenantId.size() <= 128 &&
+             data.tenantName is string && data.tenantName.size() <= 48 &&
+             data.salePrice is int && data.salePrice >= 0 && data.salePrice <= 5000000 &&
+             data.weeklyRent is int && data.weeklyRent >= 0 && data.weeklyRent <= 500000 &&
+             data.version is int && data.version >= 1 && data.version <= 100000 &&
+             data.themeBgHex is string && data.themeBgHex.size() == 7 &&
+             data.themeFgHex is string && data.themeFgHex.size() == 7 &&
+             (!('isForSale' in data) || data.isForSale is bool) &&
+             (!('isForRent' in data) || data.isForRent is bool) &&
+             (!('nameVersion' in data) || (data.nameVersion is int && data.nameVersion >= 1 && data.nameVersion <= 100000)) &&
+             data.active is bool;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.deltaAmount is int && data.deltaAmount >= -500000 && data.deltaAmount <= 500000 &&
+             // MINIGAME_PAYOUT is intentionally excluded: written exclusively by Cloud Functions Admin SDK
+             data.txType is string && data.txType in ['SIGNUP_BONUS', 'DELIVERY', 'RENT', 'RENT_INCOME', 'BUY_PROPERTY', 'RELEASE_PROPERTY', 'MINIGAME_WIN', 'MINIGAME_FEE', 'MINIGAME_BUYIN', 'JOB_REWARD', 'JOB_PENALTY', 'BUSINESS_INCOME', 'VEHICLE_PURCHASE', 'VEHICLE_FUEL', 'VEHICLE_REPAIR'] &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 80;
+    }
+
+    function isValidMiniGameLedger(entryId, data, userId) {
+      let isBuyIn = data.txType == 'MINIGAME_BUYIN';
+      let expectedPrefixOk = isBuyIn && entryId.matches('^mgb_[a-zA-Z0-9\\-]{4,48}_' + userId + '$');
+      let amountOk = isBuyIn && data.deltaAmount < 0 && data.deltaAmount >= -50000;
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      let userExists = exists(userPath) && existsAfter(userPath);
+      let beforeBal = get(userPath).data.walletBalance;
+      let afterData = getAfter(userPath).data;
+      let balanceConsistent = userExists &&
+                              afterData.walletBalance is int &&
+                              afterData.walletBalance >= 0 &&
+                              afterData.walletBalance <= 10000000 &&
+                              afterData.walletBalance == beforeBal + data.deltaAmount &&
+                              (!('balance' in afterData) || afterData.balance == afterData.walletBalance);
+      return !isBuyIn || (expectedPrefixOk && amountOk && balanceConsistent);
+    }
+
+    function isValidZoneId(z) {
+      return z is string && z in ['zone_meydan', 'zone_sahil', 'zone_bafra', 'zone_bati'];
+    }
+
+    function isValidPlayerPosition(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.posX is number && data.posX >= 0 && data.posX <= 1200 &&
+             data.posY is number && data.posY >= 0 && data.posY <= 900 &&
+             data.headingDeg is number && data.headingDeg >= -360 && data.headingDeg <= 360 &&
+             isValidVehicle(data.vehicleType) &&
+             (!('zoneId' in data) || isValidZoneId(data.zoneId)) &&
+             (!('roomId' in data) || (data.roomId is string && data.roomId.size() <= 64)) &&
+             data.publicVisible is bool;
+    }
+
+    function isValidBusinessPoi(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 48 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 36 &&
+             data.street is string && data.street.size() >= 1 && data.street.size() <= 48 &&
+             data.nameVersion is int && data.nameVersion >= 1 && data.nameVersion <= 100000 &&
+             data.posX is number && data.posX >= 0 && data.posX <= 1200 &&
+             data.posY is number && data.posY >= 0 && data.posY <= 900 &&
+             data.themeBgHex is string && data.themeBgHex.size() == 7 &&
+             data.themeFgHex is string && data.themeFgHex.size() == 7 &&
+             data.weeklyRent is int && data.weeklyRent >= 0 && data.weeklyRent <= 500000 &&
+             data.buyPrice is int && data.buyPrice >= 0 && data.buyPrice <= 5000000 &&
+             data.ownerId is string && data.ownerId.size() <= 128 &&
+             data.ownerName is string && data.ownerName.size() <= 48 &&
+             data.interiorGame is string && data.interiorGame.size() <= 32 &&
+             data.active is bool;
+    }
+
+    function isValidNameHistory(data) {
+      return data.poiId is string && data.poiId.size() >= 1 && data.poiId.size() <= 64 &&
+             data.oldName is string && data.oldName.size() <= 48 &&
+             data.newName is string && data.newName.size() >= 1 && data.newName.size() <= 48 &&
+             data.newVersion is int && data.newVersion >= 1 && data.newVersion <= 100000 &&
+             data.changedByUid is string && data.changedByUid.size() <= 128 &&
+             data.changedByName is string && data.changedByName.size() >= 1 && data.changedByName.size() <= 48 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 80 &&
+             data.active is bool;
+    }
+
+    function isValidGameRoom(data) {
+      return data.gameType is string && data.gameType in ['OKEY', 'OKEY_101', 'BATAK', 'BILLIARDS'] &&
+             data.poiId is string && data.poiId.size() >= 1 && data.poiId.size() <= 64 &&
+             data.roomTitle is string && data.roomTitle.size() >= 1 && data.roomTitle.size() <= 48 &&
+             data.hostUid is string && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+             data.buyIn is int && data.buyIn >= 0 && data.buyIn <= 50000 &&
+             data.maxSeats is int && data.maxSeats >= 2 && data.maxSeats <= 4 &&
+             data.memberUids is list && data.memberUids.size() <= 4 &&
+             (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+             data.memberNames is list && data.memberNames.size() <= 4 &&
+             (data.memberNames.size() == 0 || data.memberNames[0] is string) &&
+             data.status is string && data.status in ['WAITING', 'PLAYING', 'FINISHED'] &&
+             data.active is bool;
+    }
+
+    // Trusted admin list (managed via Firebase Console only)
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list, write: if false;
+    }
+
+    // Player private profile & wallet
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'walletBalance', 'deliveriesCompleted', 'totalEarned', 'vehicleType', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'walletBalance', 'balance', 'ownedProperties', 'rentedProperties', 'lastRentTick', 'lastShiftTick', 'ownedVehicles', 'activeVehicleId', 'vehicleStates', 'deliveriesCompleted', 'totalEarned', 'vehicleType', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().walletBalance <= 50000 &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'walletBalance', 'balance', 'ownedProperties', 'rentedProperties', 'lastRentTick', 'lastShiftTick', 'ownedVehicles', 'activeVehicleId', 'vehicleStates', 'deliveriesCompleted', 'totalEarned', 'vehicleType', 'updatedAt']);
+
+      allow delete: if isOwner(userId);
+
+      // Append-only economy transaction history
+      match /ledger/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'deltaAmount', 'txType', 'description', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'deltaAmount', 'txType', 'description', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidLedgerEntry(incoming()) &&
+                         isValidMiniGameLedger(entryId, incoming(), userId);
+        allow update, delete: if false;
+      }
+
+      // Server-authoritative daily payout cap tracker (Cloud Functions Admin SDK writes only)
+      match /dailyStats/{dateId} {
+        allow get: if isOwner(userId) || isAdmin();
+        allow list: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    // Buyable/rentable Alaçam Merkez businesses & homes (optimistic versioned)
+    match /properties/{propertyId} {
+      allow get: if isSignedIn() && isValidId(propertyId);
+      allow list: if isSignedIn() && resource.data.active == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(propertyId) &&
+                       incoming().keys().hasAll(['displayName', 'category', 'propertyType', 'street', 'ownerId', 'ownerName', 'tenantId', 'tenantName', 'salePrice', 'weeklyRent', 'version', 'themeBgHex', 'themeFgHex', 'active', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['displayName', 'category', 'propertyType', 'street', 'ownerId', 'ownerName', 'tenantId', 'tenantName', 'salePrice', 'weeklyRent', 'version', 'nameVersion', 'isForSale', 'isForRent', 'themeBgHex', 'themeFgHex', 'active', 'updatedAt']) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().ownerId == '' &&
+                       incoming().tenantId == '' &&
+                       incoming().active == true &&
+                       isValidProperty(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(propertyId) &&
+                       isValidProperty(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().version == existing().version + 1 && (
+                         // Tier 1: Admin full property, pricing & signboard control (preserves locks unless explicitly altered)
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'category', 'ownerId', 'ownerName', 'tenantId', 'tenantName', 'salePrice', 'weeklyRent', 'isForSale', 'isForRent', 'nameVersion', 'themeBgHex', 'themeFgHex', 'version', 'updatedAt'])) ||
+                         // Tier 2: Buy unowned property only when isForSale != false
+                         (existing().ownerId == '' &&
+                          (!('isForSale' in existing()) || existing().isForSale == true) &&
+                          incoming().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'version', 'updatedAt'])) ||
+                         // Tier 3: Rent vacant property only when isForRent != false (cannot steal existing tenant)
+                         (existing().tenantId == '' &&
+                          (!('isForRent' in existing()) || existing().isForRent == true) &&
+                          incoming().tenantId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['tenantId', 'tenantName', 'version', 'updatedAt'])) ||
+                         // Tier 4: Release own lease
+                         (existing().tenantId == request.auth.uid &&
+                          incoming().tenantId == '' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['tenantId', 'tenantName', 'version', 'updatedAt'])) ||
+                         // Tier 5: Owner releases ownership or renames own signboard (cannot alter price/flags/category)
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().ownerId == '' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'version', 'updatedAt'])) ||
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'themeBgHex', 'themeFgHex', 'nameVersion', 'version', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(propertyId);
+    }
+
+    // Live non-PII open-world positions
+    match /playerPositions/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.publicVisible == true;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'posX', 'posY', 'headingDeg', 'vehicleType', 'publicVisible', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'posX', 'posY', 'headingDeg', 'vehicleType', 'zoneId', 'roomId', 'publicVisible', 'updatedAt']) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPlayerPosition(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidPlayerPosition(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'posX', 'posY', 'headingDeg', 'vehicleType', 'zoneId', 'roomId', 'publicVisible', 'updatedAt']);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // Alaçam storefronts & dynamic signboards
+    match /businesses/{poiId} {
+      allow get: if isSignedIn() && isValidId(poiId);
+      allow list: if isSignedIn() && resource.data.active == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(poiId) &&
+                       incoming().keys().hasAll(['displayName', 'category', 'street', 'nameVersion', 'posX', 'posY', 'themeBgHex', 'themeFgHex', 'weeklyRent', 'buyPrice', 'ownerId', 'ownerName', 'interiorGame', 'active', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['displayName', 'category', 'street', 'nameVersion', 'posX', 'posY', 'themeBgHex', 'themeFgHex', 'weeklyRent', 'buyPrice', 'ownerId', 'ownerName', 'interiorGame', 'active', 'updatedAt']) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().ownerId == '' &&
+                       incoming().active == true &&
+                       isValidBusinessPoi(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(poiId) &&
+                       isValidBusinessPoi(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'category', 'nameVersion', 'themeBgHex', 'themeFgHex', 'weeklyRent', 'buyPrice', 'ownerId', 'ownerName', 'updatedAt'])) ||
+                         (existing().ownerId == '' &&
+                          incoming().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'updatedAt'])) ||
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'nameVersion', 'themeBgHex', 'themeFgHex', 'updatedAt'])) ||
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().ownerId == '' &&
+                          incoming().ownerName == 'Belediye (Satılık)' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['ownerId', 'ownerName', 'updatedAt']))
+                       );
+
+      allow delete: if isAdmin() && isValidId(poiId);
+    }
+
+    // Append-only audit log for dynamic signboard changes
+    match /businessNameHistory/{historyId} {
+      allow get: if isSignedIn() && isValidId(historyId);
+      allow list: if isSignedIn() && resource.data.active == true;
+      allow create: if isSignedIn() &&
+                       isValidId(historyId) &&
+                       incoming().changedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['poiId', 'oldName', 'newName', 'newVersion', 'changedByUid', 'changedByName', 'reason', 'active', 'createdAt']) &&
+                       incoming().keys().hasOnly(['poiId', 'oldName', 'newName', 'newVersion', 'changedByUid', 'changedByName', 'reason', 'active', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().active == true &&
+                       isValidNameHistory(incoming());
+      allow update, delete: if isAdmin() && isValidId(historyId);
+    }
+
+    // Isolated mini-game rooms (Okey, 101, Batak, Billiards)
+    match /gameRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && resource.data.active == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().status == 'WAITING' &&
+                       incoming().active == true &&
+                       incoming().keys().hasAll(['gameType', 'poiId', 'roomTitle', 'hostUid', 'hostName', 'buyIn', 'maxSeats', 'memberUids', 'memberNames', 'status', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['gameType', 'poiId', 'roomTitle', 'hostUid', 'hostName', 'buyIn', 'maxSeats', 'memberUids', 'memberNames', 'status', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidGameRoom(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       isValidGameRoom(incoming()) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().hostUid == existing().hostUid && (
+                         isAdmin() ||
+                         (existing().status != 'FINISHED' && (
+                           (existing().status == 'WAITING' &&
+                            incoming().memberUids.size() <= existing().maxSeats &&
+                            request.auth.uid in incoming().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])) ||
+                           (request.auth.uid in existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'status', 'updatedAt']))
+                         ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && (existing().hostUid == request.auth.uid || isAdmin());
+    }
+
+    // Server-side anti-fraud alerts (written exclusively by Cloud Functions Admin SDK)
+    match /fraudAlerts/{alertId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Server-side idempotency nonces (Admin SDK only)
+    match /serverNonces/{nonceId} {
+      allow read, write: if false;
+    }
+  }
+}

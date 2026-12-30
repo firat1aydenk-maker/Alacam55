@@ -1,0 +1,6 @@
+{
+  "name": "Alaçam 55",
+  "description": "Samsun Alaçam merkez açık dünya yaşam & ekonomi oyunu — Google Firebase ücretsiz bulut sunucusuyla canlı çok oyunculu, dinamik tabela, kurye görevi, mülk kiralama ve Okey/101/Batak/Bilardo odaları.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
